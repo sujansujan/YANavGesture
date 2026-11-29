@@ -1,6 +1,8 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
+// Copyright (C) 2026  Vijayyaso
+// Modified (C) 2026  Sujan (YANavGesture) — 2026-11-29
 //
-// This file is part of HyperGesture.
+// This file is part of YANavGesture, a modified version of NavGesture and HyperGesture.
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -18,12 +20,10 @@
 package com.vijayyaso.navgesture.ui
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
-import com.vijayyaso.navgesture.BuildConfig
 import com.vijayyaso.navgesture.R
 
 @Composable
@@ -32,6 +32,10 @@ internal fun AboutScreen(model: AppModel, onOpenCredits: () -> Unit) {
     val sourceUrl = stringResource(R.string.url_source)
     val licenseUrl = stringResource(R.string.url_license)
     SettingsGroup {
+        InfoRow(
+            title = stringResource(R.string.app_name),
+            supporting = stringResource(R.string.about_description),
+        )
         ValueRow(
             stringResource(R.string.about_version),
             model.diagnostics.appVersionName ?: stringResource(R.string.diag_unknown),
@@ -45,29 +49,43 @@ internal fun AboutScreen(model: AppModel, onOpenCredits: () -> Unit) {
             title = stringResource(R.string.diag_license),
             supporting = stringResource(R.string.value_license),
         ) { context.startFirst(Intent(Intent.ACTION_VIEW, licenseUrl.toUri())) }
+        InfoRow(
+            title = stringResource(R.string.about_license_notice_title),
+            supporting = stringResource(R.string.about_license_notice_body),
+        )
     }
-    HelpGroup(model.diagnostics.appVersionName ?: BuildConfig.VERSION_NAME)
-    SettingsGroup {
+    HelpGroup()
+    SettingsGroup(title = stringResource(R.string.section_credits)) {
         NavigationRow(
             title = stringResource(R.string.section_credits),
             supporting = stringResource(R.string.credits_summary),
             tag = TestTags.ROW_CREDITS,
             onClick = onOpenCredits,
         )
+        // github build only: Play forbids links to outside payment. Supports NavGesture's creator.
+        Store.SupportRow()
     }
 }
 
-/** The projects NavGesture is built on. HyperGesture, its base, opens its source page. */
+/** The upstream projects and contributors YANavGesture is built on. */
 @Composable
 internal fun CreditsScreen() {
     val context = LocalContext.current
-    val upstreamUrl = stringResource(R.string.url_hypergesture)
-    SettingsGroup {
+    val navGestureUrl = stringResource(R.string.url_navgesture)
+    val hyperGestureUrl = stringResource(R.string.url_hypergesture)
+    SettingsGroup(title = stringResource(R.string.credits_section_upstream)) {
+        NavigationRow(
+            title = stringResource(R.string.credit_navgesture),
+            supporting = stringResource(R.string.credit_navgesture_body),
+            tag = TestTags.ROW_CREDIT_NAVGESTURE,
+        ) { context.startFirst(Intent(Intent.ACTION_VIEW, navGestureUrl.toUri())) }
         NavigationRow(
             title = stringResource(R.string.credit_hypergesture),
             supporting = stringResource(R.string.credit_hypergesture_body),
             tag = TestTags.ROW_CREDIT_HYPERGESTURE,
-        ) { context.startFirst(Intent(Intent.ACTION_VIEW, upstreamUrl.toUri())) }
+        ) { context.startFirst(Intent(Intent.ACTION_VIEW, hyperGestureUrl.toUri())) }
+    }
+    SettingsGroup(title = stringResource(R.string.credits_section_contributors)) {
         InfoRow(
             title = stringResource(R.string.credit_victor),
             supporting = stringResource(R.string.credit_victor_body),
@@ -76,17 +94,23 @@ internal fun CreditsScreen() {
             title = stringResource(R.string.credit_cts),
             supporting = stringResource(R.string.credit_cts_body),
         )
+        InfoRow(
+            title = stringResource(R.string.credit_fluid),
+            supporting = stringResource(R.string.credit_fluid_body),
+        )
+        InfoRow(
+            title = stringResource(R.string.credit_ubikitouch),
+            supporting = stringResource(R.string.credit_ubikitouch_body),
+        )
     }
 }
 
-/** Ways to reach the developer. Each opens another app; startFirst absorbs a phone without one. */
+/** Ways to report issues or suggest changes for YANavGesture. */
 @Composable
-private fun HelpGroup(version: String) {
+private fun HelpGroup() {
     val context = LocalContext.current
     val bugUrl = stringResource(R.string.url_report_bug)
     val featureUrl = stringResource(R.string.url_request_feature)
-    val address = stringResource(R.string.value_email)
-    val subject = stringResource(R.string.email_feedback_subject, version)
     SettingsGroup(title = stringResource(R.string.section_help_feedback)) {
         NavigationRow(
             title = stringResource(R.string.about_report_bug),
@@ -98,18 +122,5 @@ private fun HelpGroup(version: String) {
             supporting = stringResource(R.string.about_request_feature_body),
             tag = TestTags.ROW_REQUEST_FEATURE,
         ) { context.startFirst(Intent(Intent.ACTION_VIEW, featureUrl.toUri())) }
-        NavigationRow(
-            title = stringResource(R.string.about_email),
-            supporting = stringResource(R.string.about_email_body),
-            tag = TestTags.ROW_EMAIL_DEVELOPER,
-        ) { context.startFirst(feedbackEmail(address, subject)) }
-        // github build only: Play forbids links to outside payment.
-        Store.SupportRow()
     }
 }
-
-/** A new email with the address and subject filled in; SENDTO offers only email apps. */
-private fun feedbackEmail(address: String, subject: String): Intent =
-    Intent(Intent.ACTION_SENDTO, "mailto:$address?subject=${Uri.encode(subject)}".toUri())
-        .putExtra(Intent.EXTRA_EMAIL, arrayOf(address))
-        .putExtra(Intent.EXTRA_SUBJECT, subject)

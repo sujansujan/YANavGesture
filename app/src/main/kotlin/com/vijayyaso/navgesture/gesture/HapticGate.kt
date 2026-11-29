@@ -1,4 +1,5 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-29
 //
 // This file is part of HyperGesture.
 //

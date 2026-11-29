@@ -1,5 +1,6 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
 // Copyright (C) 2026  Victor Eduardo (@victoresidoro)
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-29
 //
 // This file is part of HyperGesture.
 //
@@ -500,7 +501,7 @@ internal class EdgeTouchOverlay(
         }
     }
 
-    /** Reads coordinates and timestamps only — never window content, text or keystrokes. */
+    /** Reads coordinates and timestamps only â€” never window content, text or keystrokes. */
     @SuppressLint("ViewConstructor")
     private class TouchCaptureView(
         context: Context,

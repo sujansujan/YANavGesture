@@ -1,4 +1,5 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-29
 //
 // This file is part of HyperGesture.
 //
@@ -44,10 +45,10 @@ internal object TestTags {
     const val ROW_TROUBLESHOOTING = "row_troubleshooting"
     const val ROW_ABOUT = "row_about"
     const val ROW_CREDITS = "row_credits"
+    const val ROW_CREDIT_NAVGESTURE = "row_credit_navgesture"
     const val ROW_CREDIT_HYPERGESTURE = "row_credit_hypergesture"
     const val ROW_REPORT_BUG = "row_report_bug"
     const val ROW_REQUEST_FEATURE = "row_request_feature"
-    const val ROW_EMAIL_DEVELOPER = "row_email_developer"
     const val ROW_SUPPORT = "row_support"
     const val SWITCH_EDGE_APP_LIST = "switch_edge_app_list"
     const val SWITCH_ADAPTIVE_SPEED = "switch_adaptive_speed"

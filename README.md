@@ -1,20 +1,30 @@
 <div align="center">
 
-<img src="docs/play-store/graphics/feature-graphic.png" alt="NavGesture: Back, Home and Recents from the screen edges" width="720">
+<img src="docs/play-store/graphics/feature-graphic.png" alt="YANavGesture: Back, Home, Recents, and directional edge gestures from the screen edges" width="720">
 
-### Edge gestures for Xiaomi HyperOS, so you can keep the launcher you actually like.
+### YANavGesture — a fork of [NavGesture](https://github.com/vijayyaso/NavGesture) with left & right edge swipe-up, swipe-down, and hold gestures.
 
-[![Latest release](https://img.shields.io/github/v/release/vijayyaso/NavGesture?label=release&color=2563eb)](https://github.com/vijayyaso/NavGesture/releases/latest)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-16a34a)](LICENSE)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B-3ddc84?logo=android&logoColor=white)
 ![No root](https://img.shields.io/badge/root-not%20needed-0f172a)
 ![Kotlin + Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7f52ff?logo=kotlin&logoColor=white)
 
-**[Download the latest APK](https://github.com/vijayyaso/NavGesture/releases/latest)** · no root · no ADB · no Shizuku · no computer
+> **Upstream attribution (GPL-3.0-or-later):** YANavGesture (`com.sujansujan.yanavgesture`) is a modified version of **[NavGesture](https://github.com/vijayyaso/NavGesture)** by Vijayyaso (forked from v1.4.0, commit `a2db93d`, modified on 2026-11-29), which in turn is a modified version of **[HyperGesture](https://github.com/h3nc4/HyperGesture)** by Henrique Almeida.
 
 </div>
 
 ---
+
+## What YANavGesture adds over NavGesture
+
+In addition to every feature from [NavGesture](https://github.com/vijayyaso/NavGesture), YANavGesture adds UbikiTouch-inspired vertical edge gestures on both the **left** and **right** screen edges (whole edge, or independently per **Top half** and **Bottom half** when split):
+
+- **Swipe up** (straight up along the edge or diagonally up-inward)
+- **Swipe up and hold** (swipe up, then hold still until the haptic buzz)
+- **Swipe down** (straight down along the edge or diagonally down-inward)
+- **Swipe down and hold** (swipe down, then hold still until the haptic buzz)
+
+All new slots default to **Nothing**, so default navigation stays identical to NavGesture until you assign actions under **Gesture settings › Left edge / Right edge**. YANavGesture also uses its own package ID (`com.sujansujan.yanavgesture`) so it can be installed alongside the original NavGesture (`com.vijayyaso.navgesture`).
 
 <p align="center">
   <img src="docs/screenshots/gestures.gif" alt="Animation: the Back drop from the side, the app row from the bottom, then the Home drop going Home" width="300">
@@ -134,6 +144,10 @@ The built-in practice demo walks through every gesture on a drawn phone, before 
 | Swipe up and inward from a bottom corner | That corner's shortcut, once you pick one |
 | Swipe in from a side edge, past the long line | Long swipe: the action you pick, nothing by default |
 | Swipe in from a side edge, then hold still until the tick | Swipe and wait: the action you pick, nothing by default |
+| Swipe up from the left or right edge (straight or diagonally) | Swipe up: the action you pick, nothing by default |
+| Swipe up from the left or right edge, then hold still until the buzz | Swipe up and hold: the action you pick, nothing by default |
+| Swipe down from the left or right edge (straight or diagonally) | Swipe down: the action you pick, nothing by default |
+| Swipe down from the left or right edge, then hold still until the buzz | Swipe down and hold: the action you pick, nothing by default |
 | Touch and hold the middle of the bottom edge | Circle to Search, once it is on |
 
 In landscape the first bottom swipe only shows a pill, and a second one within 2 seconds goes Home, as HyperOS does in games. Recents, corner shortcuts and the app list wait for a second swipe there too. The *Confirm in landscape* switch turns this off.
@@ -189,14 +203,21 @@ It can't switch on HyperOS's own gesture navigation, since only the system is al
 
 [docs/development.md](docs/development.md) covers building, testing and releasing.
 
-## Contributors
+## Contributors & Attribution
 
-- Vijayyaso, NavGesture: Recents, the drop, the edge app list and the packaging
-- Henrique Almeida ([@h3nc4](https://github.com/h3nc4)), the base of the gesture service
-- Victor Eduardo ([@victoresidoro](https://github.com/victoresidoro)), Circle to Search, the Control Center tile, edge to edge and wrapping labels
-
-Circle to Search starts the way [MiCTS](https://github.com/parallelcc/MiCTS) and [CTSLauncher](https://github.com/chenxiaolong/CTSLauncher) do.
+- **[NavGesture](https://github.com/vijayyaso/NavGesture)** by Vijayyaso (GPL-3.0-or-later): Recents, the fluid drop, the edge app list, configurable swipe actions, practice demo, and packaging. YANavGesture is forked directly from NavGesture v1.4.0 (commit `a2db93d`).
+- **[HyperGesture](https://github.com/h3nc4/HyperGesture)** by Henrique Almeida ([@h3nc4](https://github.com/h3nc4)) (GPL-3.0-or-later): the base of the gesture service.
+- Victor Eduardo ([@victoresidoro](https://github.com/victoresidoro)): Circle to Search, the Control Center tile, edge to edge and wrapping labels.
+- [MiCTS](https://github.com/parallelcc/MiCTS) and [CTSLauncher](https://github.com/chenxiaolong/CTSLauncher): how Circle to Search is started.
+- Ramotion's MIT-licensed fluid slider and Fluid Navigation Gestures: fluid drop metaball shape and spring feel.
+- Sujan ([@sujansujan](https://github.com/sujansujan)): YANavGesture fork (left/right edge swipe up, swipe down, and hold gestures).
 
 ## License
 
-GPL-3.0-or-later, see [LICENSE](LICENSE). Copyright (C) 2026 Henrique Almeida and the contributors above. NavGesture is a modified version of [HyperGesture](https://github.com/h3nc4/HyperGesture) by Henrique Almeida. It was forked from HyperGesture commit `0ee6831` (2026-10-23) and has been changed by the NavGesture contributors since then.
+GPL-3.0-or-later, see [LICENSE](LICENSE).
+
+- Copyright (C) 2026 Henrique Almeida and the HyperGesture contributors.
+- Copyright (C) 2026 Vijayyaso and the NavGesture contributors ([NavGesture](https://github.com/vijayyaso/NavGesture), forked from [HyperGesture](https://github.com/h3nc4/HyperGesture) commit `0ee6831` on 2026-10-23).
+- Modified (C) 2026 Sujan ([YANavGesture](https://github.com/sujansujan/YANavGesture), forked from [NavGesture](https://github.com/vijayyaso/NavGesture) commit `a2db93d` / v1.4.0 and modified on 2026-11-29).
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.

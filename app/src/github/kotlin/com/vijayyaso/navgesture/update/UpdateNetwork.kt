@@ -1,4 +1,5 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
+// Modified (C) 2026  Sujan (YANavGesture) — 2026-11-29
 //
 // This file is part of HyperGesture.
 //
@@ -41,9 +42,9 @@ private const val BUFFER_BYTES = 64 * 1024
 internal const val MAX_RELEASE_BYTES = 1024 * 1024
 
 internal const val LATEST_RELEASE_URL =
-    "https://api.github.com/repos/vijayyaso/NavGesture/releases/latest"
+    "https://api.github.com/repos/sujansujan/YANavGesture/releases/latest"
 
-internal fun userAgent(versionName: String?) = "NavGesture/${versionName ?: "unknown"}"
+internal fun userAgent(versionName: String?) = "YANavGesture/${versionName ?: "unknown"}"
 
 internal fun Throwable.reason(): String = message ?: javaClass.name
 

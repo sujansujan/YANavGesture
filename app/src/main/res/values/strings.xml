@@ -422,34 +422,42 @@
 
     <!-- About. -->
     <string name="section_about">About</string>
+    <string name="about_description">Edge gesture navigation fork of NavGesture with left and right edge swipe-up, swipe-down, and hold gestures.</string>
     <string name="about_version">Version</string>
     <string name="about_version_summary">Version %1$s</string>
     <string name="about_source">Source code</string>
-    <string name="value_source" translatable="false">GitHub</string>
+    <string name="value_source" translatable="false">GitHub (sujansujan/YANavGesture)</string>
     <string name="diag_license">License</string>
     <string name="value_license" translatable="false">GPL-3.0-or-later</string>
+    <string name="about_license_notice_title">Modified work notice</string>
+    <string name="about_license_notice_body">Modified from NavGesture v1.4.0 (commit a2db93d) by Sujan on 2026-11-29. NavGesture is a modified version of HyperGesture by Henrique Almeida. Free software licensed under GPL-3.0-or-later with no warranty.</string>
     <string name="section_help_feedback">Help and feedback</string>
     <string name="about_report_bug">Report a bug</string>
-    <string name="about_report_bug_body">Tell us what went wrong, on GitHub</string>
+    <string name="about_report_bug_body">Open an issue on the YANavGesture GitHub repository</string>
     <string name="about_request_feature">Request a feature</string>
-    <string name="about_request_feature_body">Suggest an idea, on GitHub</string>
-    <string name="about_email">Email the developer</string>
-    <string name="about_email_body">Questions and feedback by email</string>
-    <string name="email_feedback_subject">NavGesture %1$s feedback</string>
+    <string name="about_request_feature_body">Suggest an idea on the YANavGesture GitHub repository</string>
     <string name="section_credits">Credits</string>
-    <string name="credits_summary">HyperGesture and others</string>
+    <string name="credits_summary">NavGesture, HyperGesture and others</string>
+    <string name="credits_section_upstream">Upstream projects</string>
+    <string name="credits_section_contributors">Contributors and inspiration</string>
+    <string name="credit_navgesture" translatable="false">NavGesture</string>
+    <string name="credit_navgesture_body">By Vijayyaso (GPL-3.0-or-later). YANavGesture is forked from NavGesture v1.4.0 (commit a2db93d). Recents, the fluid drop, edge app list, swipe actions and practice demo.</string>
+    <string name="url_navgesture" translatable="false">https://github.com/vijayyaso/NavGesture</string>
     <string name="credit_hypergesture" translatable="false">HyperGesture</string>
-    <string name="credit_hypergesture_body">By Henrique Almeida. NavGesture is built on it.</string>
+    <string name="credit_hypergesture_body">By Henrique Almeida (GPL-3.0-or-later). The base of the gesture service that NavGesture and YANavGesture are built on.</string>
     <string name="url_hypergesture" translatable="false">https://github.com/h3nc4/HyperGesture</string>
     <string name="credit_victor" translatable="false">Victor Eduardo</string>
-    <string name="credit_victor_body">Circle to Search, Control Center tile</string>
+    <string name="credit_victor_body">Circle to Search, Control Center tile, edge to edge and wrapping labels.</string>
     <string name="credit_cts" translatable="false">MiCTS, CTSLauncher</string>
-    <string name="credit_cts_body">How Circle to Search is started</string>
-    <string name="url_source" translatable="false">https://github.com/vijayyaso/NavGesture</string>
-    <string name="url_report_bug" translatable="false">https://github.com/vijayyaso/NavGesture/issues/new?labels=bug&amp;title=%5BBug%5D%20</string>
-    <string name="url_request_feature" translatable="false">https://github.com/vijayyaso/NavGesture/issues/new?labels=enhancement&amp;title=%5BFeature%5D%20</string>
-    <string name="value_email" translatable="false">vijayyaso7@gmail.com</string>
-    <string name="url_license" translatable="false">https://github.com/vijayyaso/NavGesture/blob/main/LICENSE</string>
+    <string name="credit_cts_body">How Circle to Search is started.</string>
+    <string name="credit_fluid" translatable="false">Ramotion &amp; Fluid Navigation Gestures</string>
+    <string name="credit_fluid_body">MIT-licensed fluid slider metaball shape and spring feel.</string>
+    <string name="credit_ubikitouch" translatable="false">UbikiTouch</string>
+    <string name="credit_ubikitouch_body">Inspiration for left and right edge swipe-up, swipe-down, and hold gestures.</string>
+    <string name="url_source" translatable="false">https://github.com/sujansujan/YANavGesture</string>
+    <string name="url_report_bug" translatable="false">https://github.com/sujansujan/YANavGesture/issues/new?labels=bug&amp;title=%5BBug%5D%20</string>
+    <string name="url_request_feature" translatable="false">https://github.com/sujansujan/YANavGesture/issues/new?labels=enhancement&amp;title=%5BFeature%5D%20</string>
+    <string name="url_license" translatable="false">https://github.com/sujansujan/YANavGesture/blob/main/LICENSE</string>
     <string name="switcher_loading">Loading apps…</string>
     <string name="switcher_no_recents">No recent apps. Allow usage access in NavGesture.</string>
     <string name="switcher_no_favourites">No favourite apps yet. Pick them in NavGesture.</string>

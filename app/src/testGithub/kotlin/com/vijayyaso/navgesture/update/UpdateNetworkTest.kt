@@ -1,4 +1,5 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-29
 //
 // This file is part of HyperGesture.
 //
@@ -194,8 +195,8 @@ class UpdateNetworkTest {
 
     @Test
     fun `the user agent names the installed version`() {
-        assertEquals("NavGesture/1.2.3", userAgent("1.2.3"))
-        assertEquals("NavGesture/unknown", userAgent(null))
+        assertEquals("YANavGesture/1.2.3", userAgent("1.2.3"))
+        assertEquals("YANavGesture/unknown", userAgent(null))
     }
 
     @Test

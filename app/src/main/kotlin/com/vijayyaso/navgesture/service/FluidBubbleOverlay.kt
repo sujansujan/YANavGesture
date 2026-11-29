@@ -37,6 +37,7 @@ import com.vijayyaso.navgesture.gesture.BubbleMotion
 import com.vijayyaso.navgesture.gesture.FluidBubble
 import com.vijayyaso.navgesture.gesture.ScreenEdge
 import com.vijayyaso.navgesture.gesture.TrackerAction
+import kotlin.math.abs
 import kotlin.math.ceil
 
 /**
@@ -65,6 +66,11 @@ internal class FluidBubbleOverlay(
 
     // Whether this touch's bubble is up, so a re-arm after pulling back does not restart it.
     private var shown = false
+
+    // Start position along the edge for the current touch, so vertical side swipes also raise the drop.
+    private var originAlong = 0f
+    private var hasOrigin = false
+    private var disarmed = false
 
     fun install() {
         val horizontal = edge == ScreenEdge.BOTTOM
@@ -101,27 +107,40 @@ internal class FluidBubbleOverlay(
 
     /** Applies one tracker verdict, with the finger at raw [x],[y]. */
     fun follow(action: TrackerAction, x: Float, y: Float) {
+        if (!hasOrigin) {
+            originAlong = along(x, y)
+            hasOrigin = true
+        }
         when (action) {
             is TrackerAction.Armed -> {
+                disarmed = false
                 show(x, y)
                 view.setIcon(action.pending.icon)
             }
             is TrackerAction.Pending -> view.setIcon(action.action.icon)
+            TrackerAction.Disarmed -> {
+                disarmed = true
+                if (shown) view.moveTo(along(x, y), 0f)
+            }
             is TrackerAction.Fire, is TrackerAction.Reverted -> release()
             is TrackerAction.Unused -> hide()
-            else -> if (shown) view.moveTo(along(x, y), risePx(x, y))
+            else -> if (shown) view.moveTo(along(x, y), if (disarmed) 0f else risePx(x, y))
         }
     }
 
     /** The finger left without a verdict, such as a second pointer or a cancel. */
     fun release() {
         shown = false
+        hasOrigin = false
+        disarmed = false
         view.release { setWindowVisible(false) }
     }
 
     /** Immediate: a replay must never land under a visible window. */
     fun hide() {
         shown = false
+        hasOrigin = false
+        disarmed = false
         view.reset()
         setWindowVisible(false)
     }
@@ -137,12 +156,17 @@ internal class FluidBubbleOverlay(
 
     private fun along(x: Float, y: Float): Float = if (edge == ScreenEdge.BOTTOM) x else y
 
-    /** How far up the bubble stands for a finger at [x],[y], from its distance to the edge. */
+    /** How far up the bubble stands for a finger at [x],[y], from its travel away from the edge or start. */
     private fun risePx(x: Float, y: Float): Float {
-        val distancePx = when (edge) {
+        val inwardPx = when (edge) {
             ScreenEdge.BOTTOM -> geometry.heightPx - y
             ScreenEdge.LEFT -> x
             ScreenEdge.RIGHT -> geometry.widthPx - x
+        }
+        val distancePx = if (edge != ScreenEdge.BOTTOM && hasOrigin) {
+            maxOf(inwardPx, abs(y - originAlong))
+        } else {
+            inwardPx
         }
         return FluidBubble.riseDp(distancePx / geometry.density) * geometry.density
     }

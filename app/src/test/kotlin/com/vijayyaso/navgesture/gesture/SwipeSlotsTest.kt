@@ -55,6 +55,10 @@ class SwipeSlotsTest {
                 assertEquals(SwipeAction.Back, slots[SlotId.Edge(edge, zone, SwipeKind.SHORT)])
                 assertEquals(SwipeAction.None, slots[SlotId.Edge(edge, zone, SwipeKind.LONG)])
                 assertEquals(SwipeAction.None, slots[SlotId.Edge(edge, zone, SwipeKind.WAIT)])
+                assertEquals(SwipeAction.None, slots[SlotId.Edge(edge, zone, SwipeKind.UP)])
+                assertEquals(SwipeAction.None, slots[SlotId.Edge(edge, zone, SwipeKind.UP_WAIT)])
+                assertEquals(SwipeAction.None, slots[SlotId.Edge(edge, zone, SwipeKind.DOWN)])
+                assertEquals(SwipeAction.None, slots[SlotId.Edge(edge, zone, SwipeKind.DOWN_WAIT)])
             }
         }
         assertEquals(SwipeAction.Home, slots[bottomShort])
@@ -159,10 +163,26 @@ class SwipeSlotsTest {
             "slot_left_bottom_wait",
             SwipeSlots.keyOf(SlotId.Edge(ScreenEdge.LEFT, SwipeZone.BOTTOM_HALF, SwipeKind.WAIT)),
         )
+        assertEquals(
+            "slot_left_whole_up",
+            SwipeSlots.keyOf(SlotId.Edge(ScreenEdge.LEFT, SwipeZone.WHOLE, SwipeKind.UP)),
+        )
+        assertEquals(
+            "slot_left_whole_up_wait",
+            SwipeSlots.keyOf(SlotId.Edge(ScreenEdge.LEFT, SwipeZone.WHOLE, SwipeKind.UP_WAIT)),
+        )
+        assertEquals(
+            "slot_right_top_down",
+            SwipeSlots.keyOf(SlotId.Edge(ScreenEdge.RIGHT, SwipeZone.TOP_HALF, SwipeKind.DOWN)),
+        )
+        assertEquals(
+            "slot_right_bottom_down_wait",
+            SwipeSlots.keyOf(SlotId.Edge(ScreenEdge.RIGHT, SwipeZone.BOTTOM_HALF, SwipeKind.DOWN_WAIT)),
+        )
         assertEquals("slot_bottom_short", SwipeSlots.keyOf(bottomShort))
         assertEquals("slot_bottom_pause", SwipeSlots.keyOf(bottomPause))
         assertEquals(SwipeSlots.ALL.size, SwipeSlots.ALL.map(SwipeSlots::keyOf).toSet().size)
-        assertEquals(20, SwipeSlots.ALL.size)
+        assertEquals(44, SwipeSlots.ALL.size)
     }
 
     @Test fun `slots round trip through their keys, defaults included`() {
@@ -283,6 +303,24 @@ class SwipeSlotsTest {
         assertFalse(SwipeSlots().with(leftWait, SwipeAction.Home).anySet(SwipeKind.LONG))
         val waitOnly = SwipeSlots().with(leftShort, SwipeAction.None).with(leftWait, SwipeAction.Screenshot)
         assertTrue(waitOnly.edgeInUse(ScreenEdge.LEFT))
+    }
+
+    @Test fun `up and down hold slots count for anyWaitSet and keep their edge in use`() {
+        val leftUp = SlotId.Edge(ScreenEdge.LEFT, SwipeZone.WHOLE, SwipeKind.UP)
+        val leftUpHold = SlotId.Edge(ScreenEdge.LEFT, SwipeZone.WHOLE, SwipeKind.UP_WAIT)
+        val rightTopDownHold = SlotId.Edge(ScreenEdge.RIGHT, SwipeZone.TOP_HALF, SwipeKind.DOWN_WAIT)
+
+        assertFalse(SwipeSlots().anyWaitSet())
+        assertFalse(SwipeSlots().with(leftUp, SwipeAction.Notifications).anyWaitSet())
+        assertTrue(SwipeSlots().with(leftUpHold, SwipeAction.Screenshot).anyWaitSet())
+        assertFalse(SwipeSlots().with(leftUpHold, SwipeAction.Screenshot).withSplit(ScreenEdge.LEFT, true).anyWaitSet())
+        assertFalse(SwipeSlots().with(rightTopDownHold, SwipeAction.Torch).anyWaitSet())
+        assertTrue(SwipeSlots().with(rightTopDownHold, SwipeAction.Torch).withSplit(ScreenEdge.RIGHT, true).anyWaitSet())
+
+        val upOnly = SwipeSlots().with(leftShort, SwipeAction.None).with(leftUp, SwipeAction.Notifications)
+        assertTrue(upOnly.edgeInUse(ScreenEdge.LEFT))
+        val upHoldOnly = SwipeSlots().with(leftShort, SwipeAction.None).with(leftUpHold, SwipeAction.Screenshot)
+        assertTrue(upHoldOnly.edgeInUse(ScreenEdge.LEFT))
     }
 
     @Test fun `a side's short actions are its whole edge's, or each half's once when split`() {

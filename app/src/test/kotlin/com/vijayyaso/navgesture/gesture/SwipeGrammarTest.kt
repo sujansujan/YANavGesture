@@ -58,6 +58,17 @@ class SwipeGrammarTest {
     private val leftWait = SlotId.Edge(ScreenEdge.LEFT, SwipeZone.WHOLE, SwipeKind.WAIT)
     private val topWait = SlotId.Edge(ScreenEdge.LEFT, SwipeZone.TOP_HALF, SwipeKind.WAIT)
     private val lowerWait = SlotId.Edge(ScreenEdge.LEFT, SwipeZone.BOTTOM_HALF, SwipeKind.WAIT)
+    private val leftUp = SlotId.Edge(ScreenEdge.LEFT, SwipeZone.WHOLE, SwipeKind.UP)
+    private val leftUpWait = SlotId.Edge(ScreenEdge.LEFT, SwipeZone.WHOLE, SwipeKind.UP_WAIT)
+    private val leftDown = SlotId.Edge(ScreenEdge.LEFT, SwipeZone.WHOLE, SwipeKind.DOWN)
+    private val leftDownWait = SlotId.Edge(ScreenEdge.LEFT, SwipeZone.WHOLE, SwipeKind.DOWN_WAIT)
+    private val rightUp = SlotId.Edge(ScreenEdge.RIGHT, SwipeZone.WHOLE, SwipeKind.UP)
+    private val rightUpWait = SlotId.Edge(ScreenEdge.RIGHT, SwipeZone.WHOLE, SwipeKind.UP_WAIT)
+    private val rightDown = SlotId.Edge(ScreenEdge.RIGHT, SwipeZone.WHOLE, SwipeKind.DOWN)
+    private val rightDownWait = SlotId.Edge(ScreenEdge.RIGHT, SwipeZone.WHOLE, SwipeKind.DOWN_WAIT)
+    private val topUp = SlotId.Edge(ScreenEdge.LEFT, SwipeZone.TOP_HALF, SwipeKind.UP)
+    private val lowerUp = SlotId.Edge(ScreenEdge.LEFT, SwipeZone.BOTTOM_HALF, SwipeKind.UP)
+    private val topDownWait = SlotId.Edge(ScreenEdge.LEFT, SwipeZone.TOP_HALF, SwipeKind.DOWN_WAIT)
 
     private val slotEmpty = TrackerAction.Unused(RejectionReason.SLOT_EMPTY)
     private val frame = GestureTracker.FRAME_MS
@@ -773,6 +784,203 @@ class SwipeGrammarTest {
                 Step.Move(105f, 1200f, 2060L, TrackerAction.Armed(frame, SwipeAction.Back)),
                 Step.Hold(2100L, poll),
                 Step.Up(105f, 1200f, 2120L, fire(leftShort, SwipeAction.Back)),
+            ),
+        ),
+
+        // Side-edge swipe up, swipe down, and their hold ("wait") options.
+        Row(
+            "swiping straight up along the left edge runs the up slot with no hold poll",
+            ScreenEdge.LEFT,
+            mapOf(leftUp to SwipeAction.Notifications),
+            listOf(
+                Step.Down(5f, 1200f, 0L),
+                Step.Move(5f, 1100f, 60L, TrackerAction.Armed(null, SwipeAction.Notifications)),
+                Step.Hold(1000L, TrackerAction.None),
+                Step.Up(5f, 1100f, 1100L, fire(leftUp, SwipeAction.Notifications)),
+            ),
+        ),
+        Row(
+            "swiping diagonally up-inward from the right edge runs the up slot",
+            ScreenEdge.RIGHT,
+            mapOf(rightUp to SwipeAction.QuickSettings),
+            listOf(
+                Step.Down(1075f, 1200f, 0L),
+                Step.Move(1025f, 1080f, 60L, TrackerAction.Armed(null, SwipeAction.QuickSettings)),
+                Step.Up(1025f, 1080f, 80L, fire(rightUp, SwipeAction.QuickSettings)),
+            ),
+        ),
+        Row(
+            "swiping straight down along the left edge runs the down slot",
+            ScreenEdge.LEFT,
+            mapOf(leftDown to SwipeAction.LockScreen),
+            listOf(
+                Step.Down(5f, 1200f, 0L),
+                Step.Move(5f, 1300f, 60L, TrackerAction.Armed(null, SwipeAction.LockScreen)),
+                Step.Up(5f, 1300f, 80L, fire(leftDown, SwipeAction.LockScreen)),
+            ),
+        ),
+        Row(
+            "swiping diagonally down-inward from the right edge runs the down slot",
+            ScreenEdge.RIGHT,
+            mapOf(rightDown to SwipeAction.Torch),
+            listOf(
+                Step.Down(1075f, 1200f, 0L),
+                Step.Move(1025f, 1320f, 60L, TrackerAction.Armed(null, SwipeAction.Torch)),
+                Step.Up(1025f, 1320f, 80L, fire(rightDown, SwipeAction.Torch)),
+            ),
+        ),
+        Row(
+            "an inward swipe inside the 45-degree cone still runs short even with up and down set",
+            ScreenEdge.LEFT,
+            mapOf(leftUp to SwipeAction.Notifications, leftDown to SwipeAction.QuickSettings),
+            listOf(
+                Step.Down(5f, 1200f, 0L),
+                Step.Move(105f, 1120f, 60L, TrackerAction.Armed(null, SwipeAction.Back)),
+                Step.Up(105f, 1120f, 80L, fire(leftShort, SwipeAction.Back)),
+            ),
+        ),
+        Row(
+            "swiping up and holding past waitMs runs the up hold slot",
+            ScreenEdge.LEFT,
+            mapOf(leftUp to SwipeAction.Notifications, leftUpWait to SwipeAction.Screenshot),
+            listOf(
+                Step.Down(5f, 1200f, 0L),
+                Step.Move(5f, 1100f, 60L, TrackerAction.Armed(frame, SwipeAction.Notifications)),
+                Step.Hold(300L, poll),
+                Step.Hold(410L, TrackerAction.Pending(SwipeAction.Screenshot, SwipeKind.UP_WAIT)),
+                Step.Up(5f, 1100f, 450L, fire(leftUpWait, SwipeAction.Screenshot)),
+            ),
+        ),
+        Row(
+            "swiping up and lifting before waitMs runs the up slot",
+            ScreenEdge.LEFT,
+            mapOf(leftUp to SwipeAction.Notifications, leftUpWait to SwipeAction.Screenshot),
+            listOf(
+                Step.Down(5f, 1200f, 0L),
+                Step.Move(5f, 1100f, 60L, TrackerAction.Armed(frame, SwipeAction.Notifications)),
+                Step.Hold(300L, poll),
+                Step.Up(5f, 1100f, 350L, fire(leftUp, SwipeAction.Notifications)),
+            ),
+        ),
+        Row(
+            "moving past slop after an up hold returns to up, and holding again reaches up hold",
+            ScreenEdge.LEFT,
+            mapOf(leftUp to SwipeAction.Notifications, leftUpWait to SwipeAction.Screenshot),
+            listOf(
+                Step.Down(5f, 1200f, 0L),
+                Step.Move(5f, 1100f, 60L, TrackerAction.Armed(frame, SwipeAction.Notifications)),
+                Step.Hold(410L, TrackerAction.Pending(SwipeAction.Screenshot, SwipeKind.UP_WAIT)),
+                Step.Move(5f, 1020f, 450L, TrackerAction.Pending(SwipeAction.Notifications, SwipeKind.UP, frame)),
+                Step.Hold(700L, poll),
+                Step.Hold(800L, TrackerAction.Pending(SwipeAction.Screenshot, SwipeKind.UP_WAIT)),
+                Step.Up(5f, 1020f, 820L, fire(leftUpWait, SwipeAction.Screenshot)),
+            ),
+        ),
+        Row(
+            "swiping down and holding on the right edge runs the down hold slot",
+            ScreenEdge.RIGHT,
+            mapOf(rightDown to SwipeAction.QuickSettings, rightDownWait to SwipeAction.PowerMenu),
+            listOf(
+                Step.Down(1075f, 1200f, 0L),
+                Step.Move(1050f, 1300f, 60L, TrackerAction.Armed(frame, SwipeAction.QuickSettings)),
+                Step.Hold(410L, TrackerAction.Pending(SwipeAction.PowerMenu, SwipeKind.DOWN_WAIT)),
+                Step.Up(1050f, 1300f, 450L, fire(rightDownWait, SwipeAction.PowerMenu)),
+            ),
+        ),
+        Row(
+            "with only an up hold slot, a quick swipe up replays and a held swipe runs up hold",
+            ScreenEdge.LEFT,
+            mapOf(leftUpWait to SwipeAction.Screenshot),
+            listOf(
+                Step.Down(5f, 1200f, 0L),
+                Step.Move(5f, 1100f, 60L, TrackerAction.Armed(frame, SwipeAction.None)),
+                Step.Up(5f, 1100f, 100L, slotEmpty),
+                Step.Down(5f, 1200f, 500L),
+                Step.Move(5f, 1100f, 560L, TrackerAction.Armed(frame, SwipeAction.None)),
+                Step.Hold(910L, TrackerAction.Pending(SwipeAction.Screenshot, SwipeKind.UP_WAIT)),
+                Step.Up(5f, 1100f, 950L, fire(leftUpWait, SwipeAction.Screenshot)),
+            ),
+        ),
+        Row(
+            "setting an up hold slot does not add a poll to an inward Back swipe",
+            ScreenEdge.LEFT,
+            mapOf(leftUpWait to SwipeAction.Screenshot),
+            listOf(
+                Step.Down(5f, 1200f, 0L),
+                Step.Move(105f, 1200f, 60L, TrackerAction.Armed(null, SwipeAction.Back)),
+                Step.Hold(1000L, TrackerAction.None),
+                Step.Up(105f, 1200f, 1100L, fire(leftShort, SwipeAction.Back)),
+            ),
+        ),
+        Row(
+            "retracting an armed up swipe disarms it, and pushing inward or down re-arms in that direction",
+            ScreenEdge.LEFT,
+            mapOf(leftUp to SwipeAction.Notifications, leftDown to SwipeAction.QuickSettings),
+            listOf(
+                Step.Down(5f, 1200f, 0L),
+                Step.Move(5f, 1100f, 60L, TrackerAction.Armed(null, SwipeAction.Notifications)),
+                Step.Move(5f, 1180f, 100L, TrackerAction.Disarmed),
+                Step.Move(105f, 1180f, 140L, TrackerAction.Armed(null, SwipeAction.Back)),
+                Step.Move(20f, 1190f, 180L, TrackerAction.Disarmed),
+                Step.Move(5f, 1300f, 220L, TrackerAction.Armed(null, SwipeAction.QuickSettings)),
+                Step.Up(5f, 1300f, 240L, fire(leftDown, SwipeAction.QuickSettings)),
+            ),
+        ),
+        Row(
+            "retracting an armed up swipe and lifting reverts",
+            ScreenEdge.LEFT,
+            mapOf(leftUp to SwipeAction.Notifications),
+            listOf(
+                Step.Down(5f, 1200f, 0L),
+                Step.Move(5f, 1100f, 60L, TrackerAction.Armed(null, SwipeAction.Notifications)),
+                Step.Move(5f, 1180f, 100L, TrackerAction.Disarmed),
+                Step.Up(5f, 1180f, 120L, TrackerAction.Reverted),
+            ),
+        ),
+        Row(
+            "a batched DOWN then UP straight up runs the up slot and never runs up hold",
+            ScreenEdge.LEFT,
+            mapOf(leftUp to SwipeAction.Notifications, leftUpWait to SwipeAction.Screenshot),
+            listOf(
+                Step.Down(5f, 1200f, 0L),
+                Step.Up(5f, 1100f, 800L, fire(leftUp, SwipeAction.Notifications)),
+            ),
+        ),
+        Row(
+            "with only an up slot set and short empty, an inward swipe replays as slot empty",
+            ScreenEdge.LEFT,
+            mapOf(leftShort to SwipeAction.None, leftUp to SwipeAction.Notifications),
+            listOf(
+                Step.Down(5f, 1200f, 0L),
+                Step.Move(105f, 1200f, 60L, TrackerAction.None),
+                Step.Up(105f, 1200f, 80L, slotEmpty),
+            ),
+        ),
+        Row(
+            "a split edge reads each half's up and down hold slots independently",
+            ScreenEdge.LEFT,
+            mapOf(topUp to SwipeAction.Home, lowerUp to SwipeAction.Recents, topDownWait to SwipeAction.Torch),
+            listOf(
+                Step.Down(5f, 600f, 0L),
+                Step.Move(5f, 500f, 60L, TrackerAction.Armed(null, SwipeAction.Home)),
+                Step.Up(5f, 500f, 80L, fire(topUp, SwipeAction.Home)),
+                Step.Down(5f, 1800f, 500L),
+                Step.Move(5f, 1700f, 560L, TrackerAction.Armed(null, SwipeAction.Recents)),
+                Step.Up(5f, 1700f, 580L, fire(lowerUp, SwipeAction.Recents)),
+                Step.Down(5f, 600f, 1000L),
+                Step.Move(5f, 700f, 1060L, TrackerAction.Armed(frame, SwipeAction.None)),
+                Step.Hold(1410L, TrackerAction.Pending(SwipeAction.Torch, SwipeKind.DOWN_WAIT)),
+                Step.Up(5f, 700f, 1450L, fire(topDownWait, SwipeAction.Torch)),
+            ),
+            split = true,
+        ),
+        Row(
+            "a swipe up that takes too long to arm is unused as too slow",
+            ScreenEdge.LEFT,
+            mapOf(leftUp to SwipeAction.Notifications),
+            listOf(
+                Step.Down(5f, 1200f, 0L),
+                Step.Up(5f, 1100f, 2000L, TrackerAction.Unused(RejectionReason.TOO_SLOW_TO_ARM)),
             ),
         ),
     )

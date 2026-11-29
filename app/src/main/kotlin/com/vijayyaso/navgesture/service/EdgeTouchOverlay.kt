@@ -653,8 +653,8 @@ internal class EdgeTouchOverlay(
                 !admitted && buzz -> confirmTick()
                 !admitted || !buzz -> Unit
                 action is TrackerAction.Fire && action.action == GestureAction.CircleToSearch -> longPressTick()
-                // A reached wait is a hold that landed, so it gets the same stronger buzz.
-                action is TrackerAction.Pending && action.kind == SwipeKind.WAIT -> longPressTick()
+                // A reached wait/hold is a hold that landed, so it gets the same stronger buzz.
+                action is TrackerAction.Pending && action.kind.isWait -> longPressTick()
                 else -> tick()
             }
             when (action) {

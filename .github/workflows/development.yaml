@@ -76,6 +76,12 @@ jobs:
             app/build/reports/jacoco/
             app/build/reports/tests/
           retention-days: 1
+      - name: Upload debug APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: navgesture-github-debug-apk
+          path: app/build/outputs/apk/github/debug/*.apk
+          retention-days: 7
 
   sonarqube:
     name: SonarQube Scan

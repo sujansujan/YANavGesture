@@ -290,4 +290,38 @@ class HapticGateTest {
         assertTrue(run.up(180f, 1200f) is TrackerAction.Fire)
         assertEquals(listOf<TrackerAction>(waitPending), run.ticks)
     }
+
+    @Test
+    fun `swiping up and holding buzzes on arm and on entering up hold, and leaving hold is silent`() {
+        val slots = SwipeSlots()
+            .with(SlotId.Edge(ScreenEdge.LEFT, SwipeZone.WHOLE, SwipeKind.UP), SwipeAction.Notifications)
+            .with(SlotId.Edge(ScreenEdge.LEFT, SwipeZone.WHOLE, SwipeKind.UP_WAIT), SwipeAction.Screenshot)
+        val run = Run(ScreenEdge.LEFT, GestureConfiguration(slots = slots))
+        val upHoldPending = TrackerAction.Pending(SwipeAction.Screenshot, SwipeKind.UP_WAIT)
+        run.down(0f, 1200f)
+        assertEquals(TrackerAction.Armed(GestureTracker.FRAME_MS, SwipeAction.Notifications), run.move(0f, 1050f))
+        assertEquals(upHoldPending, run.hold(400L))
+        assertEquals(
+            TrackerAction.Pending(SwipeAction.Notifications, SwipeKind.UP, GestureTracker.FRAME_MS),
+            run.move(0f, 950f),
+        )
+        assertEquals(upHoldPending, run.hold(400L))
+        assertTrue(run.up(0f, 950f) is TrackerAction.Fire)
+        assertEquals(3, run.ticks.size)
+        assertTrue(run.ticks[0] is TrackerAction.Armed)
+        assertEquals(listOf<TrackerAction>(upHoldPending, upHoldPending), run.ticks.drop(1))
+    }
+
+    @Test
+    fun `with only a down hold slot the arm is quiet and entering down hold buzzes once`() {
+        val slots = SwipeSlots()
+            .with(SlotId.Edge(ScreenEdge.RIGHT, SwipeZone.WHOLE, SwipeKind.DOWN_WAIT), SwipeAction.Torch)
+        val run = Run(ScreenEdge.RIGHT, GestureConfiguration(slots = slots))
+        val downHoldPending = TrackerAction.Pending(SwipeAction.Torch, SwipeKind.DOWN_WAIT)
+        run.down(1080f, 1200f)
+        assertEquals(TrackerAction.Armed(GestureTracker.FRAME_MS, SwipeAction.None), run.move(1080f, 1350f))
+        assertEquals(downHoldPending, run.hold(400L))
+        assertTrue(run.up(1080f, 1350f) is TrackerAction.Fire)
+        assertEquals(listOf<TrackerAction>(downHoldPending), run.ticks)
+    }
 }

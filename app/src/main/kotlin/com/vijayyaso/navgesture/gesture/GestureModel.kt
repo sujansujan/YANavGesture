@@ -54,8 +54,25 @@ sealed interface SlotId {
 /** The part of a side edge a touch starts in. */
 enum class SwipeZone { WHOLE, TOP_HALF, BOTTOM_HALF }
 
-/** How a swipe ends. PAUSE is the bottom swipe that stops past the Recents line. */
-enum class SwipeKind { SHORT, LONG, WAIT, PAUSE }
+/**
+ * How a swipe ends. PAUSE is the bottom swipe that stops past the Recents line.
+ * UP, UP_WAIT, DOWN and DOWN_WAIT are side-edge swipes up or down and their hold-still counterparts.
+ */
+enum class SwipeKind {
+    SHORT,
+    LONG,
+    WAIT,
+    UP,
+    UP_WAIT,
+    DOWN,
+    DOWN_WAIT,
+    PAUSE,
+    ;
+
+    /** True for every side-edge swipe-and-hold kind (inward, up, or down). */
+    val isWait: Boolean
+        get() = this == WAIT || this == UP_WAIT || this == DOWN_WAIT
+}
 
 /** The glyph the bubble draws for an action. */
 enum class ActionIcon { BACK, HOME, RECENTS, GENERIC, NONE }

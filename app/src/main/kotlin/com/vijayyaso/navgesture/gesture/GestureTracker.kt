@@ -51,8 +51,11 @@ import kotlin.math.pow
  * Past the long line (travel from DOWN, re-read on every MOVE) a side swipe runs its zone's
  * long action, when one is set; pulled back under it, the short action again.
  *
- * A side zone's wait action runs when the armed finger stays within the slop for the wait
- * time, judged by a frame poll; moving on past the slop returns to the band.
+ * A side edge can also claim swipes up or down (straight along the edge or diagonally outside
+ * the inward cone) when that direction has a swipe or hold slot set.
+ *
+ * A side zone's wait/hold action runs when the armed finger stays within the slop for the wait
+ * time, judged by a frame poll; moving on past the slop returns to the active swipe action.
  */
 class GestureTracker(
     private val edge: ScreenEdge,
@@ -87,6 +90,9 @@ class GestureTracker(
         data class Corner(val side: BottomCorner) : Arm
     }
 
+    /** Which direction an armed side swipe took; locked on arm until retracted inside the trigger. */
+    private enum class SideDirection { INWARD, UP, DOWN }
+
     // The corner this touch started in, when that corner has a shortcut.
     private var corner: BottomCorner? = null
 
@@ -120,14 +126,17 @@ class GestureTracker(
     // The zone this touch started in, read at DOWN.
     private var zone = SwipeZone.WHOLE
 
+    // The direction an armed side swipe took.
+    private var sideDirection = SideDirection.INWARD
+
     // The band an armed side swipe was last reported in, so only a change is reported again.
     private var band = SwipeKind.SHORT
 
-    // Where a side swipe's still clock runs from, while its zone has a wait action: the sample
-    // that armed it, or the last MOVE that went more than the touch slop from the one before.
+    // Where a side swipe's still clock runs from, while its direction has a wait/hold action:
+    // the sample that armed it, or the last MOVE that went more than the touch slop from the one before.
     private var stillAnchor: TouchSample? = null
 
-    // The wait action is pending: the finger stood still for the wait time.
+    // The wait/hold action is pending: the finger stood still for the wait time.
     private var waiting = false
 
     // The bottom always arms, since its pause and app-list drag need the rise. A side arms
@@ -145,12 +154,18 @@ class GestureTracker(
     private val pausePolls: Boolean
         get() = edge == ScreenEdge.BOTTOM && pauseRun.action != SwipeAction.None
 
-    // A side zone polls only when it has a wait action, so Back's timing is untouched otherwise.
-    private val waitPolls: Boolean
-        get() = edge != ScreenEdge.BOTTOM && runFor(SwipeKind.WAIT).action != SwipeAction.None
+    // A side direction polls only when it has a wait/hold action, so other swipes' timing is untouched.
+    private fun waitKindFor(direction: SideDirection): SwipeKind = when (direction) {
+        SideDirection.INWARD -> SwipeKind.WAIT
+        SideDirection.UP -> SwipeKind.UP_WAIT
+        SideDirection.DOWN -> SwipeKind.DOWN_WAIT
+    }
 
-    private val armPollMs: Long?
-        get() = if (pausePolls || waitPolls) FRAME_MS else null
+    private fun waitPollsFor(direction: SideDirection): Boolean =
+        edge != ScreenEdge.BOTTOM && runFor(waitKindFor(direction)).action != SwipeAction.None
+
+    private fun armPollMsFor(direction: SideDirection): Long? =
+        if (pausePolls || waitPollsFor(direction)) FRAME_MS else null
 
     private val longPressAction: GestureAction? =
         if (edge == ScreenEdge.BOTTOM && configuration.circleToSearchEnabled) {
@@ -204,6 +219,7 @@ class GestureTracker(
         corner = cornerAt(sample)
         // Side strips are centred on the screen, so its middle splits a side into halves.
         zone = configuration.slots.zoneAt(edge, sample.yPx, screenHeightPx / 2f)
+        sideDirection = SideDirection.INWARD
         band = SwipeKind.SHORT
         stopWaiting()
         armTimedOut = false
@@ -250,13 +266,25 @@ class GestureTracker(
             tracked = null
             return TrackerAction.Unused(RejectionReason.TOO_SLOW_TO_ARM)
         }
-        if (!armsHere || !hasArmed(origin, sample)) return TrackerAction.None
+        if (!armsHere) return TrackerAction.None
+        if (edge == ScreenEdge.BOTTOM) {
+            if (!hasArmed(origin, sample)) return TrackerAction.None
+            arm = Arm.Rising
+            band = SwipeKind.SHORT
+            stillAnchor = null
+            return TrackerAction.Armed(
+                scheduleHoldMs = armPollMsFor(SideDirection.INWARD),
+                pending = runFor(band).action,
+            )
+        }
+        val direction = sideDirectionAt(origin, sample) ?: return TrackerAction.None
 
         arm = Arm.Rising
+        sideDirection = direction
         // One MOVE can land past the long line, so the arm reports the band it lands in.
-        band = bandAt(origin, sample)
-        stillAnchor = sample.takeIf { waitPolls }
-        return TrackerAction.Armed(scheduleHoldMs = armPollMs, pending = runFor(band).action)
+        band = bandAt(origin, sample, direction)
+        stillAnchor = sample.takeIf { waitPollsFor(direction) }
+        return TrackerAction.Armed(scheduleHoldMs = armPollMsFor(direction), pending = runFor(band).action)
     }
 
     private fun whileArmed(origin: TouchSample, state: Arm, sample: TouchSample): TrackerAction {
@@ -285,24 +313,25 @@ class GestureTracker(
         return TrackerAction.None
     }
 
-    // A back swipe is judged by where the finger is, against the same distance that armed it,
-    // so pulling back inside the trigger disarms it and pushing out again re-arms it.
+    // A side swipe is judged by where the finger is, against the same distance that armed it,
+    // so pulling back inside the trigger disarms it and pushing out again re-arms it in whichever
+    // configured direction the finger takes.
     private fun followSide(origin: TouchSample, state: Arm, sample: TouchSample): TrackerAction {
         val retracted = state is Arm.Retracted
-        val past = isPastTrigger(origin, sample)
-        if (retracted && past) {
+        if (retracted) {
+            val direction = sideDirectionAt(origin, sample) ?: return TrackerAction.None
             arm = Arm.Rising
-            band = bandAt(origin, sample)
+            sideDirection = direction
+            band = bandAt(origin, sample, direction)
             // A re-arm starts the still clock again, from here.
-            stillAnchor = sample.takeIf { waitPolls }
-            return TrackerAction.Armed(scheduleHoldMs = armPollMs, pending = runFor(band).action)
+            stillAnchor = sample.takeIf { waitPollsFor(direction) }
+            return TrackerAction.Armed(scheduleHoldMs = armPollMsFor(direction), pending = runFor(band).action)
         }
-        if (!retracted && !past) {
+        if (!isPastTrigger(origin, sample, sideDirection)) {
             arm = Arm.Retracted
             stopWaiting()
             return TrackerAction.Disarmed
         }
-        if (retracted) return TrackerAction.None
         // A move past the slop restarts the still clock, and a wait already reached gives way
         // to the band the finger is in now, with the poll started again.
         val anchor = stillAnchor
@@ -310,14 +339,14 @@ class GestureTracker(
             stillAnchor = sample
             if (waiting) {
                 waiting = false
-                band = bandAt(origin, sample)
+                band = bandAt(origin, sample, sideDirection)
                 return TrackerAction.Pending(runFor(band).action, band, scheduleHoldMs = FRAME_MS)
             }
         }
         // While the wait is pending only a move past the slop changes the action.
         if (waiting) return TrackerAction.None
         // Armed and still past the trigger: crossing the long line either way changes the action.
-        val now = bandAt(origin, sample)
+        val now = bandAt(origin, sample, sideDirection)
         if (now != band) {
             band = now
             return TrackerAction.Pending(runFor(now).action, now)
@@ -346,11 +375,12 @@ class GestureTracker(
 
     // Judged from timestamps only. The poll stops once the wait is reached, or after a retract.
     private fun waitElapsed(nowMs: Long): TrackerAction {
-        if (!waitPolls || arm != Arm.Rising || waiting) return TrackerAction.None
+        if (!waitPollsFor(sideDirection) || arm != Arm.Rising || waiting) return TrackerAction.None
         val anchor = stillAnchor ?: return TrackerAction.None
         if (nowMs - anchor.timestampMs < configuration.waitMs) return TrackerAction.RearmHold(FRAME_MS)
         waiting = true
-        return TrackerAction.Pending(runFor(SwipeKind.WAIT).action, SwipeKind.WAIT)
+        val waitKind = waitKindFor(sideDirection)
+        return TrackerAction.Pending(runFor(waitKind).action, waitKind)
     }
 
     /** Fires only for a touch still down, unarmed and within the slop since DOWN. */
@@ -381,7 +411,14 @@ class GestureTracker(
         if (state != null) {
             // The release point decides, so a swipe brought back to the edge in one batched
             // event reverts as surely as one that disarmed on the way.
-            if (edge != ScreenEdge.BOTTOM && !isPastTrigger(origin, sample)) return TrackerAction.Reverted
+            if (edge != ScreenEdge.BOTTOM) {
+                if (state is Arm.Retracted) {
+                    val rearmed = sideDirectionAt(origin, sample) ?: return TrackerAction.Reverted
+                    sideDirection = rearmed
+                    return fire(runFor(bandAt(origin, sample, rearmed)))
+                }
+                if (!isPastTrigger(origin, sample, sideDirection)) return TrackerAction.Reverted
+            }
             if (edge == ScreenEdge.BOTTOM && isPulledBack(origin, sample)) return TrackerAction.Reverted
             if (state == Arm.Primed) {
                 val flick = upwardDpPerMs(sample.timestampMs) > configuration.homeFlickDpPerMs
@@ -389,8 +426,10 @@ class GestureTracker(
             }
             // A reached wait runs, unless the lift itself moved on past the slop, as a MOVE would.
             val anchor = stillAnchor
-            if (waiting && anchor != null && !strayedBeyondSlop(anchor, sample)) return fire(runFor(SwipeKind.WAIT))
-            return fire(runFor(bandAt(origin, sample)))
+            if (waiting && anchor != null && !strayedBeyondSlop(anchor, sample)) {
+                return fire(runFor(waitKindFor(sideDirection)))
+            }
+            return fire(runFor(bandAt(origin, sample, sideDirection)))
         }
 
         if (armTimedOut) return TrackerAction.Unused(RejectionReason.TOO_SLOW_TO_ARM)
@@ -398,7 +437,12 @@ class GestureTracker(
         // load does this, and a slow emulator does it reliably. The release is still a
         // swipe if it clears the threshold on its own, so judge it by the same rule.
         if (sample.timestampMs - origin.timestampMs <= configuration.maximumArmDurationMs) {
-            if (armsHere && hasArmed(origin, sample)) return fire(runFor(bandAt(origin, sample)))
+            if (edge == ScreenEdge.BOTTOM) {
+                if (armsHere && hasArmed(origin, sample)) return fire(runFor(bandAt(origin, sample)))
+            } else {
+                val direction = sideDirectionAt(origin, sample)
+                if (direction != null) return fire(runFor(bandAt(origin, sample, direction)))
+            }
         }
         return TrackerAction.Unused(rejectionFor(origin, sample))
     }
@@ -410,6 +454,7 @@ class GestureTracker(
         corner = null
         armTimedOut = false
         zone = SwipeZone.WHOLE
+        sideDirection = SideDirection.INWARD
         band = SwipeKind.SHORT
         stopWaiting()
         longPressPending = false
@@ -427,9 +472,28 @@ class GestureTracker(
 
     private fun runFor(kind: SwipeKind): GestureAction.Run = slotRun(SlotId.Edge(edge, zone, kind))
 
-    /** LONG past the long line when this zone has a long action; SHORT otherwise, and always on the bottom. */
-    private fun bandAt(origin: TouchSample, sample: TouchSample): SwipeKind = when {
+    private fun directionInUse(direction: SideDirection): Boolean = when (direction) {
+        SideDirection.INWARD -> runFor(SwipeKind.SHORT).action != SwipeAction.None ||
+            runFor(SwipeKind.LONG).action != SwipeAction.None ||
+            runFor(SwipeKind.WAIT).action != SwipeAction.None
+        SideDirection.UP -> runFor(SwipeKind.UP).action != SwipeAction.None ||
+            runFor(SwipeKind.UP_WAIT).action != SwipeAction.None
+        SideDirection.DOWN -> runFor(SwipeKind.DOWN).action != SwipeAction.None ||
+            runFor(SwipeKind.DOWN_WAIT).action != SwipeAction.None
+    }
+
+    /**
+     * LONG past the long line for inward side swipes when a long action is set; UP or DOWN for
+     * vertical side swipes; SHORT otherwise, and always on the bottom.
+     */
+    private fun bandAt(
+        origin: TouchSample,
+        sample: TouchSample,
+        direction: SideDirection = sideDirection,
+    ): SwipeKind = when {
         edge == ScreenEdge.BOTTOM -> SwipeKind.SHORT
+        direction == SideDirection.UP -> SwipeKind.UP
+        direction == SideDirection.DOWN -> SwipeKind.DOWN
         travelFrom(origin, sample) < longLinePx -> SwipeKind.SHORT
         runFor(SwipeKind.LONG).action == SwipeAction.None -> SwipeKind.SHORT
         else -> SwipeKind.LONG
@@ -557,8 +621,42 @@ class GestureTracker(
         return abs(offAxisPx) <= travelPx * configuration.offAxisToleranceRatio
     }
 
-    private fun isPastTrigger(origin: TouchSample, sample: TouchSample): Boolean =
-        travelFrom(origin, sample) >= minimumDistancePx
+    /**
+     * Which side-edge direction [sample] cleared the trigger in, or null if none with a slot set.
+     * Inward keeps its horizontal cone; Up and Down claim vertical or diagonal swipes strictly
+     * outside that cone, only when that direction has a swipe or hold slot set in this zone.
+     */
+    private fun sideDirectionAt(origin: TouchSample, sample: TouchSample): SideDirection? {
+        val inward = travelFrom(origin, sample)
+        val vertical = offAxisFrom(origin, sample)
+        if (inward >= minimumDistancePx && abs(vertical) <= inward * configuration.offAxisToleranceRatio) {
+            return SideDirection.INWARD.takeIf { directionInUse(SideDirection.INWARD) }
+        }
+        val up = -vertical
+        if (up >= minimumDistancePx &&
+            up > inward * configuration.offAxisToleranceRatio &&
+            inward >= -up * configuration.offAxisToleranceRatio &&
+            directionInUse(SideDirection.UP)
+        ) {
+            return SideDirection.UP
+        }
+        val down = vertical
+        if (down >= minimumDistancePx &&
+            down > inward * configuration.offAxisToleranceRatio &&
+            inward >= -down * configuration.offAxisToleranceRatio &&
+            directionInUse(SideDirection.DOWN)
+        ) {
+            return SideDirection.DOWN
+        }
+        return null
+    }
+
+    private fun isPastTrigger(origin: TouchSample, sample: TouchSample, direction: SideDirection): Boolean =
+        when (direction) {
+            SideDirection.INWARD -> travelFrom(origin, sample) >= minimumDistancePx
+            SideDirection.UP -> -offAxisFrom(origin, sample) >= minimumDistancePx
+            SideDirection.DOWN -> offAxisFrom(origin, sample) >= minimumDistancePx
+        }
 
     /** Positive inward, negative outward. */
     private fun travelFrom(origin: TouchSample, sample: TouchSample): Float = when (edge) {
@@ -577,6 +675,12 @@ class GestureTracker(
         val travelPx = travelFrom(origin, sample)
         val offAxisPx = abs(offAxisFrom(origin, sample))
         val movedAtAll = abs(travelPx) > 0f || offAxisPx > 0f
+        if (edge != ScreenEdge.BOTTOM &&
+            sideDirectionAt(origin, sample) != null &&
+            sample.timestampMs - origin.timestampMs > configuration.maximumArmDurationMs
+        ) {
+            return RejectionReason.TOO_SLOW_TO_ARM
+        }
         return when {
             !movedAtAll -> RejectionReason.NO_MOVEMENT
             travelPx < 0f -> RejectionReason.WRONG_DIRECTION
@@ -584,8 +688,9 @@ class GestureTracker(
             offAxisPx > travelPx * configuration.offAxisToleranceRatio -> RejectionReason.OFF_AXIS
             sample.timestampMs - origin.timestampMs > configuration.maximumArmDurationMs ->
                 RejectionReason.TOO_SLOW_TO_ARM
-            // A whole swipe on a zone with nothing set.
-            !armsHere -> RejectionReason.SLOT_EMPTY
+            // A whole swipe on a zone or direction with nothing set.
+            !armsHere || (edge != ScreenEdge.BOTTOM && !directionInUse(SideDirection.INWARD)) ->
+                RejectionReason.SLOT_EMPTY
             else -> RejectionReason.INSUFFICIENT_MOVEMENT
         }
     }

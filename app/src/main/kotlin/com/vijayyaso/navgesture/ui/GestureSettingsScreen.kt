@@ -165,9 +165,9 @@ internal fun GestureSettingsScreen(model: AppModel, onOpen: (Screen) -> Unit) {
                 tag = TestTags.SLIDER_LONG_SWIPE,
             ) { updated -> model.update { it.copy(longSwipeDp = updated) } }
         }
-        // The same rule for the wait: shown only while a reachable wait swipe has an action.
+        // The same rule for the wait: shown only while a reachable wait/hold swipe has an action.
         AnimatedVisibility(
-            visible = configuration.slots.anySet(SwipeKind.WAIT),
+            visible = configuration.slots.anyWaitSet(),
             enter = BlockEnter,
             exit = BlockExit,
         ) {

@@ -41,6 +41,10 @@ private fun sideRow(edge: ScreenEdge, zone: SwipeZone, kind: SwipeKind, picker: 
     when (kind) {
         SwipeKind.LONG -> R.string.slot_swipe_far_in
         SwipeKind.WAIT -> R.string.slot_swipe_in_wait
+        SwipeKind.UP -> R.string.slot_swipe_up
+        SwipeKind.UP_WAIT -> R.string.slot_swipe_up_hold
+        SwipeKind.DOWN -> R.string.slot_swipe_down
+        SwipeKind.DOWN_WAIT -> R.string.slot_swipe_down_hold
         else -> R.string.slot_swipe_in
     },
 )
@@ -51,23 +55,47 @@ private fun rowsOf(edge: ScreenEdge): List<SlotRow> = when (edge) {
         sideRow(edge, SwipeZone.WHOLE, SwipeKind.SHORT, Screen.LEFT_SWIPE_IN),
         sideRow(edge, SwipeZone.WHOLE, SwipeKind.LONG, Screen.LEFT_SWIPE_FAR_IN),
         sideRow(edge, SwipeZone.WHOLE, SwipeKind.WAIT, Screen.LEFT_SWIPE_IN_WAIT),
+        sideRow(edge, SwipeZone.WHOLE, SwipeKind.UP, Screen.LEFT_SWIPE_UP),
+        sideRow(edge, SwipeZone.WHOLE, SwipeKind.UP_WAIT, Screen.LEFT_SWIPE_UP_HOLD),
+        sideRow(edge, SwipeZone.WHOLE, SwipeKind.DOWN, Screen.LEFT_SWIPE_DOWN),
+        sideRow(edge, SwipeZone.WHOLE, SwipeKind.DOWN_WAIT, Screen.LEFT_SWIPE_DOWN_HOLD),
         sideRow(edge, SwipeZone.TOP_HALF, SwipeKind.SHORT, Screen.LEFT_TOP_SWIPE_IN),
         sideRow(edge, SwipeZone.TOP_HALF, SwipeKind.LONG, Screen.LEFT_TOP_SWIPE_FAR_IN),
         sideRow(edge, SwipeZone.TOP_HALF, SwipeKind.WAIT, Screen.LEFT_TOP_SWIPE_IN_WAIT),
+        sideRow(edge, SwipeZone.TOP_HALF, SwipeKind.UP, Screen.LEFT_TOP_SWIPE_UP),
+        sideRow(edge, SwipeZone.TOP_HALF, SwipeKind.UP_WAIT, Screen.LEFT_TOP_SWIPE_UP_HOLD),
+        sideRow(edge, SwipeZone.TOP_HALF, SwipeKind.DOWN, Screen.LEFT_TOP_SWIPE_DOWN),
+        sideRow(edge, SwipeZone.TOP_HALF, SwipeKind.DOWN_WAIT, Screen.LEFT_TOP_SWIPE_DOWN_HOLD),
         sideRow(edge, SwipeZone.BOTTOM_HALF, SwipeKind.SHORT, Screen.LEFT_BOTTOM_SWIPE_IN),
         sideRow(edge, SwipeZone.BOTTOM_HALF, SwipeKind.LONG, Screen.LEFT_BOTTOM_SWIPE_FAR_IN),
         sideRow(edge, SwipeZone.BOTTOM_HALF, SwipeKind.WAIT, Screen.LEFT_BOTTOM_SWIPE_IN_WAIT),
+        sideRow(edge, SwipeZone.BOTTOM_HALF, SwipeKind.UP, Screen.LEFT_BOTTOM_SWIPE_UP),
+        sideRow(edge, SwipeZone.BOTTOM_HALF, SwipeKind.UP_WAIT, Screen.LEFT_BOTTOM_SWIPE_UP_HOLD),
+        sideRow(edge, SwipeZone.BOTTOM_HALF, SwipeKind.DOWN, Screen.LEFT_BOTTOM_SWIPE_DOWN),
+        sideRow(edge, SwipeZone.BOTTOM_HALF, SwipeKind.DOWN_WAIT, Screen.LEFT_BOTTOM_SWIPE_DOWN_HOLD),
     )
     ScreenEdge.RIGHT -> listOf(
         sideRow(edge, SwipeZone.WHOLE, SwipeKind.SHORT, Screen.RIGHT_SWIPE_IN),
         sideRow(edge, SwipeZone.WHOLE, SwipeKind.LONG, Screen.RIGHT_SWIPE_FAR_IN),
         sideRow(edge, SwipeZone.WHOLE, SwipeKind.WAIT, Screen.RIGHT_SWIPE_IN_WAIT),
+        sideRow(edge, SwipeZone.WHOLE, SwipeKind.UP, Screen.RIGHT_SWIPE_UP),
+        sideRow(edge, SwipeZone.WHOLE, SwipeKind.UP_WAIT, Screen.RIGHT_SWIPE_UP_HOLD),
+        sideRow(edge, SwipeZone.WHOLE, SwipeKind.DOWN, Screen.RIGHT_SWIPE_DOWN),
+        sideRow(edge, SwipeZone.WHOLE, SwipeKind.DOWN_WAIT, Screen.RIGHT_SWIPE_DOWN_HOLD),
         sideRow(edge, SwipeZone.TOP_HALF, SwipeKind.SHORT, Screen.RIGHT_TOP_SWIPE_IN),
         sideRow(edge, SwipeZone.TOP_HALF, SwipeKind.LONG, Screen.RIGHT_TOP_SWIPE_FAR_IN),
         sideRow(edge, SwipeZone.TOP_HALF, SwipeKind.WAIT, Screen.RIGHT_TOP_SWIPE_IN_WAIT),
+        sideRow(edge, SwipeZone.TOP_HALF, SwipeKind.UP, Screen.RIGHT_TOP_SWIPE_UP),
+        sideRow(edge, SwipeZone.TOP_HALF, SwipeKind.UP_WAIT, Screen.RIGHT_TOP_SWIPE_UP_HOLD),
+        sideRow(edge, SwipeZone.TOP_HALF, SwipeKind.DOWN, Screen.RIGHT_TOP_SWIPE_DOWN),
+        sideRow(edge, SwipeZone.TOP_HALF, SwipeKind.DOWN_WAIT, Screen.RIGHT_TOP_SWIPE_DOWN_HOLD),
         sideRow(edge, SwipeZone.BOTTOM_HALF, SwipeKind.SHORT, Screen.RIGHT_BOTTOM_SWIPE_IN),
         sideRow(edge, SwipeZone.BOTTOM_HALF, SwipeKind.LONG, Screen.RIGHT_BOTTOM_SWIPE_FAR_IN),
         sideRow(edge, SwipeZone.BOTTOM_HALF, SwipeKind.WAIT, Screen.RIGHT_BOTTOM_SWIPE_IN_WAIT),
+        sideRow(edge, SwipeZone.BOTTOM_HALF, SwipeKind.UP, Screen.RIGHT_BOTTOM_SWIPE_UP),
+        sideRow(edge, SwipeZone.BOTTOM_HALF, SwipeKind.UP_WAIT, Screen.RIGHT_BOTTOM_SWIPE_UP_HOLD),
+        sideRow(edge, SwipeZone.BOTTOM_HALF, SwipeKind.DOWN, Screen.RIGHT_BOTTOM_SWIPE_DOWN),
+        sideRow(edge, SwipeZone.BOTTOM_HALF, SwipeKind.DOWN_WAIT, Screen.RIGHT_BOTTOM_SWIPE_DOWN_HOLD),
     )
     ScreenEdge.BOTTOM -> listOf(
         SlotRow(SlotId.Edge(edge, SwipeZone.WHOLE, SwipeKind.SHORT), Screen.BOTTOM_SWIPE_UP, R.string.slot_swipe_up),

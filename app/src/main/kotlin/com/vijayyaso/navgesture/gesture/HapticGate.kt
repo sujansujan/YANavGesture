@@ -57,14 +57,14 @@ class HapticGate(private val edge: ScreenEdge) {
     }
 
     // POCO's performEnterRecent tick, a tick on entering a long swipe, and the wait's buzz.
-    // Falling back to the short swipe, or leaving a wait, is silent.
+    // Falling back to the short/up/down swipe, or leaving a wait, is silent.
     private fun pendingTicks(action: TrackerAction.Pending): Boolean {
         val leavingWait = waitShown
-        waitShown = action.kind == SwipeKind.WAIT
+        waitShown = action.kind.isWait
         return when (action.kind) {
-            SwipeKind.PAUSE, SwipeKind.WAIT -> true
+            SwipeKind.PAUSE, SwipeKind.WAIT, SwipeKind.UP_WAIT, SwipeKind.DOWN_WAIT -> true
             SwipeKind.LONG -> !leavingWait
-            SwipeKind.SHORT -> false
+            SwipeKind.SHORT, SwipeKind.UP, SwipeKind.DOWN -> false
         }
     }
 }

@@ -68,6 +68,10 @@ class SwipeSlots private constructor(
         zonesOf(edge).any { zone -> this[SlotId.Edge(edge, zone, kind)] != SwipeAction.None }
     }
 
+    /** True when any reachable side wait/hold slot (inward, up, or down) holds an action. */
+    fun anyWaitSet(): Boolean =
+        anySet(SwipeKind.WAIT) || anySet(SwipeKind.UP_WAIT) || anySet(SwipeKind.DOWN_WAIT)
+
     /** The short actions a touch on [edge] can reach, each once: one, or one per half when split. */
     fun shortActions(edge: ScreenEdge): List<SwipeAction> =
         zonesOf(edge).map { this[SlotId.Edge(edge, it, SwipeKind.SHORT)] }.distinct()
@@ -103,11 +107,21 @@ class SwipeSlots private constructor(
     override fun toString(): String = "SwipeSlots(changed=$changed, leftSplit=$leftSplit, rightSplit=$rightSplit)"
 
     companion object {
-        /** Every slot that is stored. Sides have a short, long and wait slot per zone. */
+        private val SIDE_KINDS = listOf(
+            SwipeKind.SHORT,
+            SwipeKind.LONG,
+            SwipeKind.WAIT,
+            SwipeKind.UP,
+            SwipeKind.UP_WAIT,
+            SwipeKind.DOWN,
+            SwipeKind.DOWN_WAIT,
+        )
+
+        /** Every slot that is stored. Sides have inward (short/long/wait) plus up/down and their hold slots per zone. */
         val ALL: List<SlotId.Edge> = buildList {
             for (edge in listOf(ScreenEdge.LEFT, ScreenEdge.RIGHT)) {
                 for (zone in SwipeZone.entries) {
-                    for (kind in listOf(SwipeKind.SHORT, SwipeKind.LONG, SwipeKind.WAIT)) {
+                    for (kind in SIDE_KINDS) {
                         add(SlotId.Edge(edge, zone, kind))
                     }
                 }

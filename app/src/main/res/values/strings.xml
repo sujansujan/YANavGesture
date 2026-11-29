@@ -302,13 +302,24 @@
     <string name="slot_swipe_in">Swipe in</string>
     <string name="slot_swipe_far_in">Swipe far in</string>
     <string name="slot_swipe_in_wait">Swipe in and wait</string>
+    <string name="slot_swipe_up_hold">Swipe up and hold</string>
+    <string name="slot_swipe_down">Swipe down</string>
+    <string name="slot_swipe_down_hold">Swipe down and hold</string>
     <!-- Picker page titles for one half of a split side edge. -->
     <string name="slot_top_swipe_in">Top half, swipe in</string>
     <string name="slot_top_swipe_far_in">Top half, swipe far in</string>
     <string name="slot_top_swipe_in_wait">Top half, swipe in and wait</string>
+    <string name="slot_top_swipe_up">Top half, swipe up</string>
+    <string name="slot_top_swipe_up_hold">Top half, swipe up and hold</string>
+    <string name="slot_top_swipe_down">Top half, swipe down</string>
+    <string name="slot_top_swipe_down_hold">Top half, swipe down and hold</string>
     <string name="slot_bottom_swipe_in">Bottom half, swipe in</string>
     <string name="slot_bottom_swipe_far_in">Bottom half, swipe far in</string>
     <string name="slot_bottom_swipe_in_wait">Bottom half, swipe in and wait</string>
+    <string name="slot_bottom_swipe_up">Bottom half, swipe up</string>
+    <string name="slot_bottom_swipe_up_hold">Bottom half, swipe up and hold</string>
+    <string name="slot_bottom_swipe_down">Bottom half, swipe down</string>
+    <string name="slot_bottom_swipe_down_hold">Bottom half, swipe down and hold</string>
     <string name="label_split_edge">Top and bottom do different things</string>
     <string name="label_split_edge_body">The top half and the bottom half each get their own swipes.</string>
     <string name="section_top_half">Top half</string>
@@ -327,7 +338,7 @@
     <string name="label_long_distance">Far swipe distance</string>
     <string name="label_long_distance_body">How far your finger must move for a far swipe.</string>
     <string name="label_wait_time">Wait time</string>
-    <string name="label_wait_time_body">How long your finger must stay still for a swipe in and wait.</string>
+    <string name="label_wait_time_body">How long your finger must stay still for a swipe and wait or hold.</string>
     <string name="label_bottom_distance">Home swipe distance</string>
     <string name="label_bottom_distance_body">How far your finger must move before Home works.</string>
     <string name="label_recents_line">Recents height</string>

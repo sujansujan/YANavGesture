@@ -41,8 +41,8 @@ internal object RuntimeShortcuts {
 
     /** What the user runs once from a computer. Both lines are needed. */
     const val GRANT_COMMANDS =
-        "adb shell pm grant com.vijayyaso.navgesture android.permission.DUMP\n" +
-            "adb shell pm grant com.vijayyaso.navgesture android.permission.PACKAGE_USAGE_STATS"
+        "adb shell pm grant com.sujansujan.yanavgesture android.permission.DUMP\n" +
+            "adb shell pm grant com.sujansujan.yanavgesture android.permission.PACKAGE_USAGE_STATS"
 
     /** Every usable run-time shortcut of this user, for the picker. Off the main thread. */
     fun readAll(context: Context): RuntimeRead {

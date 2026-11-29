@@ -277,7 +277,7 @@ class GestureBarHider(private val context: Context, private val handler: Handler
 
         /** What the user types once, from a computer, to let this app hide the bar. */
         const val GRANT_COMMAND =
-            "adb shell pm grant com.vijayyaso.navgesture android.permission.WRITE_SECURE_SETTINGS"
+            "adb shell pm grant com.sujansujan.yanavgesture android.permission.WRITE_SECURE_SETTINGS"
 
         /** The history line for a bar left hidden with the gestures gone. */
         const val STUCK_LINE = "the bar stays hidden: the adb permission to show it again is gone"

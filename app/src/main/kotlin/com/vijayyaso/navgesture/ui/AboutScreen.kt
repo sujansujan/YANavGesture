@@ -32,10 +32,6 @@ internal fun AboutScreen(model: AppModel, onOpenCredits: () -> Unit) {
     val sourceUrl = stringResource(R.string.url_source)
     val licenseUrl = stringResource(R.string.url_license)
     SettingsGroup {
-        InfoRow(
-            title = stringResource(R.string.app_name),
-            supporting = stringResource(R.string.about_description),
-        )
         ValueRow(
             stringResource(R.string.about_version),
             model.diagnostics.appVersionName ?: stringResource(R.string.diag_unknown),
@@ -49,41 +45,27 @@ internal fun AboutScreen(model: AppModel, onOpenCredits: () -> Unit) {
             title = stringResource(R.string.diag_license),
             supporting = stringResource(R.string.value_license),
         ) { context.startFirst(Intent(Intent.ACTION_VIEW, licenseUrl.toUri())) }
-        InfoRow(
-            title = stringResource(R.string.about_license_notice_title),
-            supporting = stringResource(R.string.about_license_notice_body),
-        )
-    }
-    HelpGroup()
-    SettingsGroup(title = stringResource(R.string.section_credits)) {
         NavigationRow(
             title = stringResource(R.string.section_credits),
             supporting = stringResource(R.string.credits_summary),
             tag = TestTags.ROW_CREDITS,
             onClick = onOpenCredits,
         )
-        // github build only: Play forbids links to outside payment. Supports NavGesture's creator.
-        Store.SupportRow()
     }
 }
 
 /** The upstream projects and contributors YANavGesture is built on. */
 @Composable
 internal fun CreditsScreen() {
-    val context = LocalContext.current
-    val navGestureUrl = stringResource(R.string.url_navgesture)
-    val hyperGestureUrl = stringResource(R.string.url_hypergesture)
     SettingsGroup(title = stringResource(R.string.credits_section_upstream)) {
-        NavigationRow(
+        InfoRow(
             title = stringResource(R.string.credit_navgesture),
             supporting = stringResource(R.string.credit_navgesture_body),
-            tag = TestTags.ROW_CREDIT_NAVGESTURE,
-        ) { context.startFirst(Intent(Intent.ACTION_VIEW, navGestureUrl.toUri())) }
-        NavigationRow(
+        )
+        InfoRow(
             title = stringResource(R.string.credit_hypergesture),
             supporting = stringResource(R.string.credit_hypergesture_body),
-            tag = TestTags.ROW_CREDIT_HYPERGESTURE,
-        ) { context.startFirst(Intent(Intent.ACTION_VIEW, hyperGestureUrl.toUri())) }
+        )
     }
     SettingsGroup(title = stringResource(R.string.credits_section_contributors)) {
         InfoRow(
@@ -102,25 +84,5 @@ internal fun CreditsScreen() {
             title = stringResource(R.string.credit_ubikitouch),
             supporting = stringResource(R.string.credit_ubikitouch_body),
         )
-    }
-}
-
-/** Ways to report issues or suggest changes for YANavGesture. */
-@Composable
-private fun HelpGroup() {
-    val context = LocalContext.current
-    val bugUrl = stringResource(R.string.url_report_bug)
-    val featureUrl = stringResource(R.string.url_request_feature)
-    SettingsGroup(title = stringResource(R.string.section_help_feedback)) {
-        NavigationRow(
-            title = stringResource(R.string.about_report_bug),
-            supporting = stringResource(R.string.about_report_bug_body),
-            tag = TestTags.ROW_REPORT_BUG,
-        ) { context.startFirst(Intent(Intent.ACTION_VIEW, bugUrl.toUri())) }
-        NavigationRow(
-            title = stringResource(R.string.about_request_feature),
-            supporting = stringResource(R.string.about_request_feature_body),
-            tag = TestTags.ROW_REQUEST_FEATURE,
-        ) { context.startFirst(Intent(Intent.ACTION_VIEW, featureUrl.toUri())) }
     }
 }

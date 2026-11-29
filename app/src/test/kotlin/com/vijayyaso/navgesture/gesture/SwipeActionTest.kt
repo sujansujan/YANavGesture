@@ -1,4 +1,5 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-29
 //
 // This file is part of HyperGesture.
 //
@@ -87,8 +88,30 @@ class SwipeActionTest {
         assertEquals(ActionIcon.BACK, SwipeAction.Back.icon)
         assertEquals(ActionIcon.HOME, SwipeAction.Home.icon)
         assertEquals(ActionIcon.RECENTS, SwipeAction.Recents.icon)
-        assertEquals(ActionIcon.GENERIC, SwipeAction.Screenshot.icon)
+        assertEquals(ActionIcon.RECENTS_LIST, SwipeAction.RecentsList.icon)
+        assertEquals(ActionIcon.FAVOURITES_LIST, SwipeAction.FavouritesList.icon)
+        assertEquals(ActionIcon.PREVIOUS_APP, SwipeAction.PreviousApp.icon)
+        assertEquals(ActionIcon.NOTIFICATIONS, SwipeAction.Notifications.icon)
+        assertEquals(ActionIcon.QUICK_SETTINGS, SwipeAction.QuickSettings.icon)
+        assertEquals(ActionIcon.SCREENSHOT, SwipeAction.Screenshot.icon)
+        assertEquals(ActionIcon.LOCK_SCREEN, SwipeAction.LockScreen.icon)
+        assertEquals(ActionIcon.POWER_MENU, SwipeAction.PowerMenu.icon)
+        assertEquals(ActionIcon.SPLIT_SCREEN, SwipeAction.SplitScreen.icon)
+        assertEquals(ActionIcon.TORCH, SwipeAction.Torch.icon)
+        assertEquals(ActionIcon.TASKER, SwipeAction.TaskerTask("Toggle VPN").icon)
+        assertEquals(ActionIcon.OPEN_APP, SwipeAction.OpenApp("com.whatsapp").icon)
+        assertEquals(ActionIcon.APP_SHORTCUT, SwipeAction.AppShortcut("com.google.android.keep", "new_note").icon)
         assertEquals(ActionIcon.NONE, SwipeAction.None.icon)
+    }
+
+    @Test fun `a tasker task round trips through its id and rejects blank names`() {
+        val task = SwipeAction.TaskerTask("Toggle VPN")
+        assertEquals("tasker:Toggle VPN", task.id)
+        assertEquals(task, SwipeAction.decode(task.id))
+        assertFalse(task.settles)
+        assertTrue(task.guardedInLandscape)
+        assertEquals(SwipeAction.None, SwipeAction.decode("tasker:"))
+        assertEquals(SwipeAction.None, SwipeAction.decode("tasker:   "))
     }
 
     @Test fun `an app round trips through its id`() {

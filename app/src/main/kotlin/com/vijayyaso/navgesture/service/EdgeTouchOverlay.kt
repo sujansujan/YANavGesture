@@ -21,9 +21,12 @@ package com.vijayyaso.navgesture.service
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -47,9 +50,11 @@ import com.vijayyaso.navgesture.gesture.ScreenEdge
 import com.vijayyaso.navgesture.gesture.SlotId
 import com.vijayyaso.navgesture.gesture.SwipeAction
 import com.vijayyaso.navgesture.gesture.SwipeKind
+import com.vijayyaso.navgesture.gesture.SwipeSlots
 import com.vijayyaso.navgesture.gesture.TouchRecording
 import com.vijayyaso.navgesture.gesture.TouchSample
 import com.vijayyaso.navgesture.gesture.TrackerAction
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Captures raw touches in thin strips along the screen edges and feeds them to a
@@ -84,6 +89,9 @@ internal class EdgeTouchOverlay(
     private val strips = mutableMapOf<ScreenEdge, View>()
 
     private val bubbles = mutableMapOf<ScreenEdge, FluidBubbleOverlay>()
+
+    // Preloaded bitmaps for OpenApp / AppShortcut slots so the bubble renders real app icons with 0 touch latency.
+    private var actionIcons = ConcurrentHashMap<String, Bitmap>()
 
     private var switcherPanel: SwitcherPanelOverlay? = null
     private var switcherController: EdgeSwitcherController? = null
@@ -151,8 +159,18 @@ internal class EdgeTouchOverlay(
             add(ScreenEdge.BOTTOM)
         }
 
+        val icons = ConcurrentHashMap<String, Bitmap>()
+        actionIcons = icons
+        preloadActionIcons(configuration, geometry.density, icons)
+
         for (edge in edges) {
-            bubbles[edge] = FluidBubbleOverlay(context, windowManager, edge, geometry).also {
+            bubbles[edge] = FluidBubbleOverlay(
+                context = context,
+                windowManager = windowManager,
+                edge = edge,
+                geometry = geometry,
+                iconFor = { action -> icons[action.id] },
+            ).also {
                 it.install()
             }
             addStrip(edge, configuration, geometry)
@@ -177,6 +195,7 @@ internal class EdgeTouchOverlay(
         strips.clear()
         bubbles.values.forEach(FluidBubbleOverlay::remove)
         bubbles.clear()
+        actionIcons = ConcurrentHashMap()
         handler.removeCallbacks(pillExpiry)
         handler.removeCallbacks(stuckCheck)
         pill?.remove()
@@ -793,8 +812,54 @@ internal class EdgeTouchOverlay(
         }
     }
 
+    private fun preloadActionIcons(
+        configuration: GestureConfiguration,
+        density: Float,
+        target: ConcurrentHashMap<String, Bitmap>,
+    ) {
+        val actions = buildList {
+            for (slot in SwipeSlots.ALL) {
+                if (slot.zone in configuration.slots.zonesOf(slot.edge)) {
+                    add(configuration.slots[slot])
+                }
+            }
+            add(configuration.leftCornerShortcut)
+            add(configuration.rightCornerShortcut)
+        }.filter { it is SwipeAction.OpenApp || it is SwipeAction.AppShortcut }.distinct()
+        if (actions.isEmpty()) return
+        val sizePx = (BUBBLE_ICON_DP * density).toInt().coerceAtLeast(1)
+        Thread(
+            {
+                val pm = context.packageManager
+                for (action in actions) {
+                    val drawable: Drawable? = when (action) {
+                        is SwipeAction.OpenApp -> runCatching { pm.getApplicationIcon(action.packageName) }.getOrNull()
+                        is SwipeAction.AppShortcut -> runCatching {
+                            ShortcutCatalog.find(context, action.packageName, action.shortcutId)
+                                ?.let { ShortcutCatalog.icon(context, it) }
+                                ?: pm.getApplicationIcon(action.packageName)
+                        }.getOrNull()
+                        else -> null
+                    }
+                    val bitmap = drawable?.let { renderIconBitmap(it, sizePx) }
+                    if (bitmap != null) target[action.id] = bitmap
+                }
+            },
+            "NavGesture-bubble-icons",
+        ).apply { isDaemon = true }.start()
+    }
+
+    private fun renderIconBitmap(drawable: Drawable, sizePx: Int): Bitmap? = runCatching {
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, sizePx, sizePx)
+        drawable.draw(canvas)
+        bitmap
+    }.getOrNull()
+
     private companion object {
         const val TAG = "NavGesture"
+        const val BUBBLE_ICON_DP = 24f
 
         /**
          * Wait before a settling action runs: the strips' return to visible is an async

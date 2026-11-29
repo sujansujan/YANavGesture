@@ -76,7 +76,25 @@ enum class SwipeKind {
 }
 
 /** The glyph the bubble draws for an action. */
-enum class ActionIcon { BACK, HOME, RECENTS, GENERIC, NONE }
+enum class ActionIcon {
+    NONE,
+    BACK,
+    HOME,
+    RECENTS,
+    RECENTS_LIST,
+    FAVOURITES_LIST,
+    PREVIOUS_APP,
+    NOTIFICATIONS,
+    QUICK_SETTINGS,
+    SCREENSHOT,
+    LOCK_SCREEN,
+    POWER_MENU,
+    SPLIT_SCREEN,
+    TORCH,
+    TASKER,
+    OPEN_APP,
+    APP_SHORTCUT,
+}
 
 enum class ScreenEdge { LEFT, RIGHT, BOTTOM }
 
@@ -144,11 +162,23 @@ sealed interface SwipeAction {
 
     val icon: ActionIcon
         get() = when (this) {
+            None -> ActionIcon.NONE
             Back -> ActionIcon.BACK
             Home -> ActionIcon.HOME
             Recents -> ActionIcon.RECENTS
-            None -> ActionIcon.NONE
-            else -> ActionIcon.GENERIC
+            RecentsList -> ActionIcon.RECENTS_LIST
+            FavouritesList -> ActionIcon.FAVOURITES_LIST
+            PreviousApp -> ActionIcon.PREVIOUS_APP
+            Notifications -> ActionIcon.NOTIFICATIONS
+            QuickSettings -> ActionIcon.QUICK_SETTINGS
+            Screenshot -> ActionIcon.SCREENSHOT
+            LockScreen -> ActionIcon.LOCK_SCREEN
+            PowerMenu -> ActionIcon.POWER_MENU
+            SplitScreen -> ActionIcon.SPLIT_SCREEN
+            Torch -> ActionIcon.TORCH
+            is TaskerTask -> ActionIcon.TASKER
+            is OpenApp -> ActionIcon.OPEN_APP
+            is AppShortcut -> ActionIcon.APP_SHORTCUT
         }
 
     data object None : SwipeAction {
@@ -216,9 +246,15 @@ sealed interface SwipeAction {
         override val id: String = SHORTCUT_PREFIX + packageName + "/" + shortcutId
     }
 
+    /** Runs a named Tasker task/shortcut via Tasker's external broadcast API. */
+    data class TaskerTask(val taskName: String) : SwipeAction {
+        override val id: String = TASKER_PREFIX + taskName
+    }
+
     companion object {
         private const val APP_PREFIX = "app:"
         private const val SHORTCUT_PREFIX = "shortcut:"
+        private const val TASKER_PREFIX = "tasker:"
 
         // Both lists are lazy: the interface has default members, so a first entry such as
         // [None] starts this companion, which would read that entry while it is still null.
@@ -262,6 +298,10 @@ sealed interface SwipeAction {
                 val packageName = rest.substring(0, slash)
                 val shortcutId = rest.substring(slash + 1)
                 return if (packageName.isBlank() || shortcutId.isBlank()) None else AppShortcut(packageName, shortcutId)
+            }
+            if (stored.startsWith(TASKER_PREFIX)) {
+                val taskName = stored.removePrefix(TASKER_PREFIX)
+                return if (taskName.isBlank()) None else TaskerTask(taskName)
             }
             return fixed.firstOrNull { it.id == stored } ?: None
         }

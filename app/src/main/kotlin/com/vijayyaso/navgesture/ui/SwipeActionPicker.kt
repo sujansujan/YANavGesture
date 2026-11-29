@@ -1,4 +1,5 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-29
 //
 // This file is part of HyperGesture.
 //
@@ -19,6 +20,8 @@
 package com.vijayyaso.navgesture.ui
 
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -81,6 +84,9 @@ import com.vijayyaso.navgesture.gesture.SwipeAction
 import com.vijayyaso.navgesture.service.RuntimeAccess
 import com.vijayyaso.navgesture.service.ShortcutCatalog
 import com.vijayyaso.navgesture.service.ShortcutEntry
+import com.vijayyaso.navgesture.service.TaskerBridge
+import com.vijayyaso.navgesture.service.TaskerStatus
+import com.vijayyaso.navgesture.service.TaskerTaskEntry
 import com.vijayyaso.navgesture.ui.theme.IconTint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -147,6 +153,7 @@ internal fun shortcutLabel(shortcut: SwipeAction): String = when (shortcut) {
         stringResource(R.string.corner_open_named_app, label)
     }
     is SwipeAction.AppShortcut -> appShortcutLabel(shortcut)
+    is SwipeAction.TaskerTask -> stringResource(R.string.tasker_named_task, shortcut.taskName)
     SwipeAction.Torch -> stringResource(R.string.corner_torch)
 }
 
@@ -210,6 +217,7 @@ internal fun SwipeActionPickerScreen(slot: SlotId, model: AppModel, onDone: () -
     SearchField(query, stringResource(R.string.corner_search_apps)) { query = it }
 
     val apps by rememberLaunchableApps()
+    TaskerGroup(query.trim(), current, pick)
     AppShortcutsGroup(apps, query.trim(), current, pick)
     OpenAppGroup(apps, query.trim(), current, pick)
 }
@@ -256,6 +264,7 @@ internal fun fixedIcon(shortcut: SwipeAction): GroupIcon? = when (shortcut) {
     SwipeAction.Recents -> GroupIcon(RecentsGlyph, IconTint.BLUE)
     SwipeAction.PreviousApp -> GroupIcon(Icons.Filled.Refresh, IconTint.BLUE)
     SwipeAction.Torch -> GroupIcon(TorchGlyph, IconTint.ORANGE)
+    is SwipeAction.TaskerTask -> GroupIcon(TaskerGlyph, IconTint.ORANGE)
     is SwipeAction.OpenApp, is SwipeAction.AppShortcut -> null
 }
 
@@ -265,12 +274,14 @@ private fun PickRow(
     title: String,
     selected: Boolean,
     modifier: Modifier = Modifier,
+    supporting: String? = null,
     leading: @Composable () -> Unit,
     onClick: () -> Unit,
 ) {
     ListItem(
         leadingContent = leading,
         headlineContent = { Text(title) },
+        supportingContent = supporting?.let { { SupportingText(it) } },
         trailingContent = if (selected) {
             { Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
         } else {
@@ -279,6 +290,116 @@ private fun PickRow(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
     )
+}
+
+/** Snapshot of Tasker status and tasks, loaded off the main thread. */
+private class TaskerPage(val status: TaskerStatus, val tasks: List<TaskerTaskEntry>)
+
+@Composable
+private fun TaskerGroup(
+    query: String,
+    current: SwipeAction,
+    pick: (SwipeAction) -> Unit,
+) {
+    val context = LocalContext.current
+    var reload by remember { mutableIntStateOf(0) }
+    val opening = remember { booleanArrayOf(true) }
+    LifecycleResumeEffect(Unit) {
+        if (opening[0]) opening[0] = false else reload++
+        onPauseOrDispose { }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { reload++ }
+
+    val page by produceState<TaskerPage?>(initialValue = null, reload) {
+        value = withContext(Dispatchers.IO) {
+            val status = TaskerBridge.status(context)
+            val tasks = if (status == TaskerStatus.OK) TaskerBridge.listTasks(context) else emptyList()
+            TaskerPage(status, tasks)
+        }
+    }
+    val loaded = page ?: return
+    if (loaded.status == TaskerStatus.NOT_INSTALLED && current !is SwipeAction.TaskerTask) return
+
+    SettingsGroup(
+        title = stringResource(R.string.tasker_section),
+        footer = stringResource(R.string.tasker_section_body),
+    ) {
+        when (loaded.status) {
+            TaskerStatus.NOT_INSTALLED -> {
+                if (current is SwipeAction.TaskerTask) {
+                    PickRow(
+                        title = current.taskName,
+                        supporting = stringResource(R.string.tasker_not_installed),
+                        selected = true,
+                        leading = { IconBadge(GroupIcon(TaskerGlyph, IconTint.ORANGE)) },
+                    ) { pick(current) }
+                }
+            }
+            TaskerStatus.NO_PERMISSION -> {
+                InfoRow(
+                    title = stringResource(R.string.tasker_needs_permission_title),
+                    supporting = stringResource(R.string.tasker_needs_permission_body),
+                    trailing = {
+                        FilledTonalButton(
+                            onClick = { permissionLauncher.launch(TaskerBridge.PERMISSION_RUN_TASKS) },
+                        ) {
+                            Text(stringResource(R.string.action_allow))
+                        }
+                    },
+                )
+            }
+            TaskerStatus.DISABLED -> {
+                InfoRow(
+                    title = stringResource(R.string.tasker_disabled_title),
+                    supporting = stringResource(R.string.tasker_disabled_body),
+                    trailing = {
+                        FilledTonalButton(
+                            onClick = { TaskerBridge.launchTaskerIntent(context)?.let(context::startFirst) },
+                        ) {
+                            Text(stringResource(R.string.tasker_open_app))
+                        }
+                    },
+                )
+            }
+            TaskerStatus.EXTERNAL_ACCESS_BLOCKED -> {
+                InfoRow(
+                    title = stringResource(R.string.tasker_external_access_title),
+                    supporting = stringResource(R.string.tasker_external_access_body),
+                    trailing = {
+                        FilledTonalButton(
+                            onClick = { TaskerBridge.launchTaskerIntent(context)?.let(context::startFirst) },
+                        ) {
+                            Text(stringResource(R.string.tasker_open_app))
+                        }
+                    },
+                )
+            }
+            TaskerStatus.OK -> {
+                val shown = loaded.tasks.filter { task ->
+                    query.isEmpty() ||
+                        task.name.contains(query, ignoreCase = true) ||
+                        task.project?.contains(query, ignoreCase = true) == true
+                }
+                if (loaded.tasks.isEmpty()) {
+                    FootNote(stringResource(R.string.tasker_empty))
+                } else if (shown.isEmpty()) {
+                    FootNote(stringResource(R.string.apps_no_match))
+                } else {
+                    shown.forEach { task ->
+                        val action = SwipeAction.TaskerTask(task.name)
+                        PickRow(
+                            title = task.name,
+                            supporting = task.project,
+                            selected = current == action,
+                            leading = { IconBadge(GroupIcon(TaskerGlyph, IconTint.ORANGE)) },
+                        ) { pick(action) }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** An app with its usable shortcuts and their icons, loaded once for the page. */
@@ -510,5 +631,19 @@ private val RecentsGlyph: ImageVector = ImageVector.Builder(
         moveTo(8f, 7f); horizontalLineTo(20f); verticalLineTo(21f); horizontalLineTo(8f); close()
         moveTo(4f, 3f); horizontalLineTo(16f); verticalLineTo(5f); horizontalLineTo(6f)
         verticalLineTo(17f); horizontalLineTo(4f); close()
+    }
+}.build()
+
+private val TaskerGlyph: ImageVector = ImageVector.Builder(
+    name = "Tasker",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).apply {
+    // Lightning bolt, representing Tasker automation tasks.
+    path(fill = SolidColor(Color.Black)) {
+        moveTo(13f, 2f); lineTo(4f, 14f); horizontalLineTo(11f); lineTo(10f, 22f)
+        lineTo(20f, 10f); horizontalLineTo(13f); close()
     }
 }.build()

@@ -34,6 +34,9 @@
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
 
+    <!-- Lets YANavGesture list and run Tasker tasks when assigned to a gesture. -->
+    <uses-permission android:name="net.dinglisch.android.tasker.PERMISSION_RUN_TASKS" />
+
     <!--
       Package visibility, not a permission: since Android 11 getLaunchIntentForPackage returns
       null for an app we have not declared an interest in, which silently reduced the app
@@ -54,6 +57,10 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
         </intent>
+        <!-- Tasker package visibility (Play Store, direct, and legacy variants) on Android 11+. -->
+        <package android:name="net.dinglisch.android.taskerm" />
+        <package android:name="net.dinglisch.android.tasker" />
+        <package android:name="net.dinglisch.android.taskercupcake" />
     </queries>
 
     <!-- Nothing leaves the phone by backup: no cloud copy and no transfer to a new phone, so a

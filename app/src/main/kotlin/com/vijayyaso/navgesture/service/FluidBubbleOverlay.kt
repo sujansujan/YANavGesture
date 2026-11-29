@@ -21,6 +21,7 @@ package com.vijayyaso.navgesture.service
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -37,9 +38,13 @@ import com.vijayyaso.navgesture.gesture.ActionIcon
 import com.vijayyaso.navgesture.gesture.BubbleMotion
 import com.vijayyaso.navgesture.gesture.FluidBubble
 import com.vijayyaso.navgesture.gesture.ScreenEdge
+import com.vijayyaso.navgesture.gesture.SwipeAction
 import com.vijayyaso.navgesture.gesture.TrackerAction
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * The bubble that rises from an edge under the finger, in the manner of Fluid Navigation
@@ -57,6 +62,7 @@ internal class FluidBubbleOverlay(
     private val windowManager: WindowManager,
     private val edge: ScreenEdge,
     private val geometry: ScreenGeometry,
+    private val iconFor: (SwipeAction) -> Bitmap? = { null },
 ) {
 
     private val view = BubbleView(context, edge, geometry.density)
@@ -116,9 +122,9 @@ internal class FluidBubbleOverlay(
             is TrackerAction.Armed -> {
                 disarmed = false
                 show(x, y)
-                view.setIcon(action.pending.icon)
+                view.setAction(action.pending, iconFor(action.pending))
             }
-            is TrackerAction.Pending -> view.setIcon(action.action.icon)
+            is TrackerAction.Pending -> view.setAction(action.action, iconFor(action.action))
             TrackerAction.Disarmed -> {
                 disarmed = true
                 if (shown) view.moveTo(along(x, y), 0f)
@@ -193,6 +199,7 @@ internal class FluidBubbleOverlay(
         private val motion = BubbleMotion()
 
         private var glyph = ActionIcon.NONE
+        private var actionBitmap: Bitmap? = null
         private var running = false
         private var lastFrameNanos = 0L
         private var onSettled: (() -> Unit)? = null
@@ -204,7 +211,9 @@ internal class FluidBubbleOverlay(
 
         private val shape = Path()
         private val head = Path()
+        private val clipPath = Path()
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = FILL }
+        private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val icon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = ICON_STROKE_DP * density
@@ -228,8 +237,9 @@ internal class FluidBubbleOverlay(
             runSprings()
         }
 
-        fun setIcon(icon: ActionIcon) {
-            glyph = icon
+        fun setAction(action: SwipeAction, bitmap: Bitmap?) {
+            glyph = action.icon
+            actionBitmap = bitmap
             invalidate()
         }
 
@@ -326,9 +336,24 @@ internal class FluidBubbleOverlay(
         private fun y(a: Float, r: Float): Float = if (edge == ScreenEdge.BOTTOM) height - r else a
 
         private fun drawIcon(canvas: Canvas, cx: Float, cy: Float, headRadius: Float) {
-            val radius = headRadius * ICON_FILL
             val alpha = motion.iconAlpha.value.coerceIn(0f, 1f)
-            if (radius < density * 2 || alpha <= 0f) return
+            if (alpha <= 0f || glyph == ActionIcon.NONE) return
+            val bmp = actionBitmap
+            if (bmp != null) {
+                val iconRadius = headRadius * APP_ICON_FILL
+                if (iconRadius < density * 2) return
+                bitmapPaint.alpha = (alpha * 255).toInt()
+                box.set(cx - iconRadius, cy - iconRadius, cx + iconRadius, cy + iconRadius)
+                clipPath.rewind()
+                clipPath.addCircle(cx, cy, iconRadius, Path.Direction.CW)
+                canvas.save()
+                canvas.clipPath(clipPath)
+                canvas.drawBitmap(bmp, null, box, bitmapPaint)
+                canvas.restore()
+                return
+            }
+            val radius = headRadius * ICON_FILL
+            if (radius < density * 2) return
             icon.alpha = (alpha * 255).toInt()
             iconPath.rewind()
             when (glyph) {
@@ -350,11 +375,6 @@ internal class FluidBubbleOverlay(
                     iconPath.lineTo(cx + w * 0.75f, cy - h * 0.8f)
                     iconPath.lineTo(cx + w * 0.75f, cy + h * 0.4f)
                 }
-                ActionIcon.GENERIC -> {
-                    // A dot in a ring.
-                    iconPath.addCircle(cx, cy, radius * 0.85f, Path.Direction.CW)
-                    iconPath.addCircle(cx, cy, radius * 0.15f, Path.Direction.CW)
-                }
                 ActionIcon.HOME -> {
                     // A house: roof and walls.
                     iconPath.moveTo(cx - radius, cy - radius * 0.05f)
@@ -364,6 +384,154 @@ internal class FluidBubbleOverlay(
                     iconPath.lineTo(cx - radius * 0.7f, cy + radius * 0.85f)
                     iconPath.lineTo(cx + radius * 0.7f, cy + radius * 0.85f)
                     iconPath.lineTo(cx + radius * 0.7f, cy - radius * 0.3f)
+                }
+                ActionIcon.RECENTS_LIST -> {
+                    // Three horizontal bars representing the app list.
+                    iconPath.moveTo(cx - radius * 0.75f, cy - radius * 0.55f)
+                    iconPath.lineTo(cx + radius * 0.75f, cy - radius * 0.55f)
+                    iconPath.moveTo(cx - radius * 0.75f, cy)
+                    iconPath.lineTo(cx + radius * 0.75f, cy)
+                    iconPath.moveTo(cx - radius * 0.75f, cy + radius * 0.55f)
+                    iconPath.lineTo(cx + radius * 0.75f, cy + radius * 0.55f)
+                }
+                ActionIcon.FAVOURITES_LIST -> {
+                    // Five-pointed star.
+                    val outer = radius * 0.95f
+                    val inner = radius * 0.42f
+                    for (i in 0 until 10) {
+                        val angle = -PI / 2.0 + i * PI / 5.0
+                        val r = if (i % 2 == 0) outer else inner
+                        val px = cx + (cos(angle) * r).toFloat()
+                        val py = cy + (sin(angle) * r).toFloat()
+                        if (i == 0) iconPath.moveTo(px, py) else iconPath.lineTo(px, py)
+                    }
+                    iconPath.close()
+                }
+                ActionIcon.PREVIOUS_APP -> {
+                    // Curved return arrow (switch to previous app).
+                    iconPath.moveTo(cx - radius * 0.75f, cy - radius * 0.25f)
+                    iconPath.lineTo(cx + radius * 0.2f, cy - radius * 0.25f)
+                    box.set(cx - radius * 0.3f, cy - radius * 0.25f, cx + radius * 0.75f, cy + radius * 0.75f)
+                    iconPath.arcTo(box, -90f, 180f, false)
+                    iconPath.lineTo(cx - radius * 0.35f, cy + radius * 0.75f)
+                    // Arrowhead at top-left.
+                    iconPath.moveTo(cx - radius * 0.35f, cy - radius * 0.65f)
+                    iconPath.lineTo(cx - radius * 0.75f, cy - radius * 0.25f)
+                    iconPath.lineTo(cx - radius * 0.35f, cy + radius * 0.15f)
+                }
+                ActionIcon.NOTIFICATIONS -> {
+                    // Notification bell.
+                    box.set(cx - radius * 0.55f, cy - radius * 0.85f, cx + radius * 0.55f, cy + radius * 0.25f)
+                    iconPath.addArc(box, 180f, 180f)
+                    iconPath.moveTo(cx - radius * 0.55f, cy - radius * 0.3f)
+                    iconPath.lineTo(cx - radius * 0.75f, cy + radius * 0.45f)
+                    iconPath.lineTo(cx + radius * 0.75f, cy + radius * 0.45f)
+                    iconPath.lineTo(cx + radius * 0.55f, cy - radius * 0.3f)
+                    box.set(cx - radius * 0.22f, cy + radius * 0.45f, cx + radius * 0.22f, cy + radius * 0.85f)
+                    iconPath.addArc(box, 0f, 180f)
+                }
+                ActionIcon.QUICK_SETTINGS -> {
+                    // Two horizontal slider tracks with circular toggle knobs.
+                    iconPath.moveTo(cx - radius * 0.85f, cy - radius * 0.42f)
+                    iconPath.lineTo(cx + radius * 0.12f, cy - radius * 0.42f)
+                    iconPath.addCircle(cx + radius * 0.45f, cy - radius * 0.42f, radius * 0.28f, Path.Direction.CW)
+                    iconPath.moveTo(cx - radius * 0.12f, cy + radius * 0.42f)
+                    iconPath.lineTo(cx + radius * 0.85f, cy + radius * 0.42f)
+                    iconPath.addCircle(cx - radius * 0.45f, cy + radius * 0.42f, radius * 0.28f, Path.Direction.CW)
+                }
+                ActionIcon.SCREENSHOT -> {
+                    // Four corner viewfinder brackets and center shutter ring.
+                    val edgeOut = radius * 0.85f
+                    val arm = radius * 0.38f
+                    iconPath.moveTo(cx - edgeOut, cy - edgeOut + arm)
+                    iconPath.lineTo(cx - edgeOut, cy - edgeOut)
+                    iconPath.lineTo(cx - edgeOut + arm, cy - edgeOut)
+                    iconPath.moveTo(cx + edgeOut - arm, cy - edgeOut)
+                    iconPath.lineTo(cx + edgeOut, cy - edgeOut)
+                    iconPath.lineTo(cx + edgeOut, cy - edgeOut + arm)
+                    iconPath.moveTo(cx - edgeOut, cy + edgeOut - arm)
+                    iconPath.lineTo(cx - edgeOut, cy + edgeOut)
+                    iconPath.lineTo(cx - edgeOut + arm, cy + edgeOut)
+                    iconPath.moveTo(cx + edgeOut - arm, cy + edgeOut)
+                    iconPath.lineTo(cx + edgeOut, cy + edgeOut)
+                    iconPath.lineTo(cx + edgeOut, cy + edgeOut - arm)
+                    iconPath.addCircle(cx, cy, radius * 0.22f, Path.Direction.CW)
+                }
+                ActionIcon.LOCK_SCREEN -> {
+                    // Padlock: rounded body and top U-shackle.
+                    box.set(cx - radius * 0.65f, cy - radius * 0.05f, cx + radius * 0.65f, cy + radius * 0.85f)
+                    iconPath.addRoundRect(box, radius * 0.2f, radius * 0.2f, Path.Direction.CW)
+                    box.set(cx - radius * 0.4f, cy - radius * 0.85f, cx + radius * 0.4f, cy - radius * 0.05f)
+                    iconPath.addArc(box, 180f, 180f)
+                    iconPath.moveTo(cx - radius * 0.4f, cy - radius * 0.45f)
+                    iconPath.lineTo(cx - radius * 0.4f, cy - radius * 0.05f)
+                    iconPath.moveTo(cx + radius * 0.4f, cy - radius * 0.45f)
+                    iconPath.lineTo(cx + radius * 0.4f, cy - radius * 0.05f)
+                }
+                ActionIcon.POWER_MENU -> {
+                    // Classic power button: top vertical stem + open ring.
+                    iconPath.moveTo(cx, cy - radius * 0.9f)
+                    iconPath.lineTo(cx, cy - radius * 0.1f)
+                    box.set(cx - radius * 0.78f, cy - radius * 0.68f, cx + radius * 0.78f, cy + radius * 0.88f)
+                    iconPath.addArc(box, -50f, 280f)
+                }
+                ActionIcon.SPLIT_SCREEN -> {
+                    // Two stacked windows.
+                    box.set(cx - radius * 0.72f, cy - radius * 0.85f, cx + radius * 0.72f, cy - radius * 0.14f)
+                    iconPath.addRoundRect(box, radius * 0.18f, radius * 0.18f, Path.Direction.CW)
+                    box.set(cx - radius * 0.72f, cy + radius * 0.14f, cx + radius * 0.72f, cy + radius * 0.85f)
+                    iconPath.addRoundRect(box, radius * 0.18f, radius * 0.18f, Path.Direction.CW)
+                }
+                ActionIcon.TORCH -> {
+                    // Hand torch: wide head tapering to a handle.
+                    iconPath.moveTo(cx - radius * 0.55f, cy - radius * 0.85f)
+                    iconPath.lineTo(cx + radius * 0.55f, cy - radius * 0.85f)
+                    iconPath.lineTo(cx + radius * 0.55f, cy - radius * 0.45f)
+                    iconPath.lineTo(cx + radius * 0.28f, cy - radius * 0.1f)
+                    iconPath.lineTo(cx + radius * 0.28f, cy + radius * 0.85f)
+                    iconPath.lineTo(cx - radius * 0.28f, cy + radius * 0.85f)
+                    iconPath.lineTo(cx - radius * 0.28f, cy - radius * 0.1f)
+                    iconPath.lineTo(cx - radius * 0.55f, cy - radius * 0.45f)
+                    iconPath.close()
+                    iconPath.moveTo(cx - radius * 0.5f, cy - radius * 0.48f)
+                    iconPath.lineTo(cx + radius * 0.5f, cy - radius * 0.48f)
+                }
+                ActionIcon.TASKER -> {
+                    // Lightning bolt for Tasker tasks.
+                    iconPath.moveTo(cx + radius * 0.15f, cy - radius * 0.95f)
+                    iconPath.lineTo(cx - radius * 0.55f, cy + radius * 0.08f)
+                    iconPath.lineTo(cx + radius * 0.05f, cy + radius * 0.08f)
+                    iconPath.lineTo(cx - radius * 0.15f, cy + radius * 0.95f)
+                    iconPath.lineTo(cx + radius * 0.55f, cy - radius * 0.08f)
+                    iconPath.lineTo(cx - radius * 0.05f, cy - radius * 0.08f)
+                    iconPath.close()
+                }
+                ActionIcon.OPEN_APP -> {
+                    // 2x2 app grid fallback when an app bitmap is unavailable.
+                    val g = radius * 0.16f
+                    val s = radius * 0.65f
+                    val c = radius * 0.14f
+                    box.set(cx - g - s, cy - g - s, cx - g, cy - g)
+                    iconPath.addRoundRect(box, c, c, Path.Direction.CW)
+                    box.set(cx + g, cy - g - s, cx + g + s, cy - g)
+                    iconPath.addRoundRect(box, c, c, Path.Direction.CW)
+                    box.set(cx - g - s, cy + g, cx - g, cy + g + s)
+                    iconPath.addRoundRect(box, c, c, Path.Direction.CW)
+                    box.set(cx + g, cy + g, cx + g + s, cy + g + s)
+                    iconPath.addRoundRect(box, c, c, Path.Direction.CW)
+                }
+                ActionIcon.APP_SHORTCUT -> {
+                    // Open-shortcut box with diagonal launch arrow fallback.
+                    iconPath.moveTo(cx + radius * 0.05f, cy - radius * 0.72f)
+                    iconPath.lineTo(cx - radius * 0.72f, cy - radius * 0.72f)
+                    iconPath.lineTo(cx - radius * 0.72f, cy + radius * 0.72f)
+                    iconPath.lineTo(cx + radius * 0.72f, cy + radius * 0.72f)
+                    iconPath.lineTo(cx + radius * 0.72f, cy - radius * 0.05f)
+                    iconPath.moveTo(cx - radius * 0.15f, cy + radius * 0.15f)
+                    iconPath.lineTo(cx + radius * 0.75f, cy - radius * 0.75f)
+                    iconPath.moveTo(cx + radius * 0.25f, cy - radius * 0.75f)
+                    iconPath.lineTo(cx + radius * 0.75f, cy - radius * 0.75f)
+                    iconPath.lineTo(cx + radius * 0.75f, cy - radius * 0.25f)
                 }
             }
             canvas.drawPath(iconPath, icon)
@@ -375,8 +543,11 @@ internal class FluidBubbleOverlay(
 
             const val ICON_STROKE_DP = 1.8f
 
-            /** The drawn icon fills most, not all, of the head. */
+            /** The drawn vector icon fills most, not all, of the head. */
             const val ICON_FILL = 0.6f
+
+            /** Circular app/shortcut bitmap fill inside the head, keeping a clean black rim. */
+            const val APP_ICON_FILL = 0.74f
 
             const val MIN_DRAWN_PX = 0.5f
         }

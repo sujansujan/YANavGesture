@@ -1,5 +1,6 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
 // Copyright (C) 2026  Victor Eduardo (@victoresidoro)
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-29
 //
 // This file is part of HyperGesture.
 //
@@ -59,6 +60,7 @@ class GestureActionPerformer(private val service: AccessibilityService) {
     /** Runs an action. The two app-list actions are the overlay's, not this. */
     fun perform(action: SwipeAction): Boolean {
         if (action is SwipeAction.AppShortcut) return appShortcut(action)
+        if (action is SwipeAction.TaskerTask) return taskerTask(action)
         val globalAction = when (action) {
             SwipeAction.Back -> return global("Back", AccessibilityService.GLOBAL_ACTION_BACK)
             SwipeAction.Home -> return global("Home", AccessibilityService.GLOBAL_ACTION_HOME)
@@ -82,11 +84,29 @@ class GestureActionPerformer(private val service: AccessibilityService) {
                 return toggled
             }
             SwipeAction.None, SwipeAction.RecentsList, SwipeAction.FavouritesList,
-            is SwipeAction.AppShortcut,
+            is SwipeAction.AppShortcut, is SwipeAction.TaskerTask,
             -> return false
         }
         Log.i(TAG, "SWIPE_ACTION ${action.id}")
         return global(action.id, globalAction)
+    }
+
+    /** Runs a named Tasker task off the touch thread via Tasker's external-access broadcast. */
+    private fun taskerTask(task: SwipeAction.TaskerTask): Boolean {
+        Log.i(TAG, "SWIPE_ACTION ${task.id}")
+        runCatching {
+            shortcutThread.execute {
+                if (closed || PracticeSession.blocks("tasker", task.id)) return@execute
+                val error = TaskerBridge.runTask(service, task.taskName)
+                if (error == null) {
+                    Log.i(TAG, "ACTION_PERFORMED ${task.id}")
+                } else {
+                    lastFailure = "${task.id}: $error"
+                    Log.w(TAG, lastFailure.orEmpty())
+                }
+            }
+        }.onFailure { Log.w(TAG, "${task.id}: dropped, the service is stopping") }
+        return true
     }
 
     /**

@@ -19,6 +19,7 @@
 -keep class com.vijayyaso.navgesture.service.NavGestureAccessibilityService { *; }
 -keep class com.vijayyaso.navgesture.boot.BootCompletedReceiver { *; }
 -keep class com.vijayyaso.navgesture.shizuku.ShizukuGrantService { *; }
+-keep class com.vijayyaso.navgesture.shizuku.IShizukuGrantService** { *; }
 
 -keep class * extends android.accessibilityservice.AccessibilityService { *; }
 

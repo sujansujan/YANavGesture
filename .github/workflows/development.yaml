@@ -1,6 +1,7 @@
 # Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
+# Modified (C) 2026  Sujan (YANavGesture) - 2026-11-30
 #
-# This file is part of HyperGesture.
+# This file is part of YANavGesture.
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -26,17 +27,10 @@ on:
     branches:
       - "main"
       - "release/*"
-  schedule:
-    - cron: "30 6 * * *" # Daily at 06:30 UTC
   workflow_dispatch:
-
-env:
-  DEV_DOCKER_ARGS: -v ${HOME:?}/ci-cache/gradle:/cache/gradle -e GRADLE_USER_HOME=/cache/gradle -e KEYSTORE_PASSWORD
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # A pull request run is superseded by the pin push that lands seconds into it, so only one
-  # full run is paid for. A push to the default branch still queues, since it deploys.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -44,27 +38,24 @@ jobs:
     name: Lint, test and build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
         with:
-          fetch-depth: 0 # dev-image diffs against the base to spot image changes
-      - name: Run h3nc4/dev-image-action
-        uses: h3nc4/dev-image-action@1e296b26a16b3e20db153e32b963d953a41ef1a1 # v2
+          distribution: temurin
+          java-version: "21"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
-          docker-args: ${{ env.DEV_DOCKER_ARGS }}
-      - name: Run actions/cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ~/ci-cache/gradle
-          key:
-            ${{ runner.os }}-gradle-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'app/build.gradle.kts',
-            'gradle/libs.versions.toml', 'gradle.properties') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
-      - name: Create the cache directories
-        run: mkdir -p ~/ci-cache/gradle
+          gradle-version: 9.8.2
+      - name: Install Android SDK 37
+        run: |
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-37.0" \
+            "build-tools;37.0.0"
       - name: Lint shell scripts
-        run: $DEV_RUN -c 'shellcheck -o all -x e2e/*.sh scripts/*.sh scripts/hooks/*'
+        run: shellcheck -o all -x e2e/*.sh scripts/*.sh scripts/hooks/*
       - name: Restore signing keystore
         env:
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
@@ -76,13 +67,17 @@ jobs:
       - name: Android lint, unit tests, coverage and debug APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: $DEV_RUN -c 'gradle --no-daemon lint test jacocoTestReport assembleGithubDebug assemblePlayDebug'
+        run: gradle --no-daemon lint test jacocoTestReport assembleGithubDebug assemblePlayDebug
+      - name: Verify APK signing
+        run: |
+          apksigner="${ANDROID_HOME}/build-tools/37.0.0/apksigner"
+          "${apksigner}" verify --print-certs app/build/outputs/apk/github/debug/app-github-debug.apk
       - name: Clean up signing keystore
         if: always()
         run: rm -f android.keystore
-      - name: Run actions/upload-artifact
+      - name: Upload coverage and test reports
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        uses: actions/upload-artifact@v4
         with:
           name: coverage
           path: |
@@ -90,43 +85,8 @@ jobs:
             app/build/reports/tests/
           retention-days: 1
       - name: Upload debug APK
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        uses: actions/upload-artifact@v4
         with:
           name: navgesture-github-debug-apk
           path: app/build/outputs/apk/github/debug/*.apk
           retention-days: 7
-
-  sonarqube:
-    name: SonarQube Scan
-    needs: [checks]
-    # NavGesture has no SonarQube server yet; set the SONAR_HOST_URL variable (and the
-    # SONAR_TOKEN secret) in the repository settings to turn the scan on.
-    if: ${{ vars.SONAR_HOST_URL != '' }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Run actions/checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0 # Fetch history for SonarQube
-      - name: Run actions/download-artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: coverage
-          path: app/build/reports
-      - name: Fail if the coverage report did not land
-        run: test -s app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml
-      - name: Name the image the scan comes from
-        run: |
-          image="$(sed -n 's|^FROM \(h3nc4/dev-base:[^ ]*\) AS main|\1|p' docker/dev.Dockerfile)"
-          case "${image}" in
-            h3nc4/dev-base:*@sha256:*) ;;
-            *) echo "::error::docker/dev.Dockerfile names no pinned dev-base to take the scan from"; exit 1 ;;
-          esac
-          echo "SCAN_IMAGE=${image}" >>"${GITHUB_ENV}"
-      - name: Run h3nc4/sonar-action
-        uses: h3nc4/sonar-action@e799384ff5832f1bc2205946e6f342029c3b388c # v1
-        with:
-          host-url: ${{ vars.SONAR_HOST_URL }}
-          token: ${{ secrets.SONAR_TOKEN }}
-          image: ${{ env.SCAN_IMAGE }}
-          script: /usr/local/bin/sonar

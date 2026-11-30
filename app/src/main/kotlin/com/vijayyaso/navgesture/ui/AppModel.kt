@@ -225,6 +225,11 @@ internal class AppModel(
         }
     }
 
+    /** A simple informational snackbar. */
+    fun showMessage(text: String) {
+        scope.launch { snackbar.showSnackbar(text, withDismissAction = true) }
+    }
+
     /**
      * Debug builds only: `navgesture_force_drawn_demo` = 1 makes "Try the gestures" open the drawn
      * demo even with the service working. Read on each call, so a change needs no rebind.

@@ -1,4 +1,5 @@
 // Copyright (C) 2026  Vijayyaso
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-30
 //
 // This file is part of HyperGesture.
 //
@@ -98,7 +99,17 @@ internal fun BankAppsScreen(model: AppModel) {
                     title = stringResource(R.string.label_adb_grant),
                     supporting = stringResource(R.string.bank_apps_needs_grant, GestureBarHider.GRANT_COMMAND),
                     // Home shows this screen only in the github build, so the Play build never sees it.
-                    actions = { CopyGrantButton(TestTags.BANK_APPS_COPY) },
+                    actions = {
+                        ShizukuGrantButton(
+                            permissions = listOf(Manifest.permission.WRITE_SECURE_SETTINGS),
+                            onGranted = {
+                                resumes++
+                                model.refresh()
+                            },
+                            onMessage = model::showMessage,
+                        )
+                        CopyGrantButton(TestTags.BANK_APPS_COPY)
+                    },
                 )
             }
             if (!model.usageAccess) {

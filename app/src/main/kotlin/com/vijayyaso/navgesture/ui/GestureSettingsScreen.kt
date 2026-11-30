@@ -1,5 +1,5 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
-// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-29
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-30
 //
 // This file is part of HyperGesture.
 //
@@ -18,36 +18,66 @@
 
 package com.vijayyaso.navgesture.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.view.HapticFeedbackConstants
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.vijayyaso.navgesture.BuildConfig
 import com.vijayyaso.navgesture.R
+import com.vijayyaso.navgesture.gesture.BubbleColor
 import com.vijayyaso.navgesture.gesture.GestureConfiguration
+import com.vijayyaso.navgesture.gesture.HapticStyle
 import com.vijayyaso.navgesture.gesture.SwipeKind
 import com.vijayyaso.navgesture.gesture.SwipeWarning
 import com.vijayyaso.navgesture.gesture.swipeWarnings
 import com.vijayyaso.navgesture.navigation.GestureBarHider
 import com.vijayyaso.navgesture.navigation.GestureBarHider.BarState
+import com.vijayyaso.navgesture.settings.PackageListStore
+import com.vijayyaso.navgesture.settings.SettingsBackup
+import com.vijayyaso.navgesture.settings.SettingsSnapshot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -104,6 +134,11 @@ internal fun GestureSettingsScreen(model: AppModel, onOpen: (Screen) -> Unit) {
             supporting = stringResource(R.string.label_landscape_confirm_body),
             tag = TestTags.SWITCH_LANDSCAPE_CONFIRM,
         ) { updated -> model.update { it.copy(landscapeConfirmEnabled = updated) } }
+        ToggleRow(
+            label = stringResource(R.string.label_keyboard_aware),
+            checked = configuration.keyboardAwareStrips,
+            supporting = stringResource(R.string.label_keyboard_aware_body),
+        ) { updated -> model.update { it.copy(keyboardAwareStrips = updated) } }
     }
     if (adjustOpen) {
         TouchAreaAdjuster(
@@ -211,11 +246,89 @@ internal fun GestureSettingsScreen(model: AppModel, onOpen: (Screen) -> Unit) {
     if (bar != BarState.NONE) GestureBarSection(configuration, bar, model)
 
     SettingsGroup(title = stringResource(R.string.section_feedback)) {
+        val view = LocalView.current
         ToggleRow(
             label = stringResource(R.string.label_haptics),
             checked = configuration.hapticFeedbackEnabled,
         ) { updated -> model.update { it.copy(hapticFeedbackEnabled = updated) } }
+        AnimatedVisibility(visible = configuration.hapticFeedbackEnabled, enter = BlockEnter, exit = BlockExit) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Text(
+                    text = stringResource(R.string.label_haptic_style),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    HapticStyle.entries.forEach { style ->
+                        FilterChip(
+                            selected = configuration.hapticStyle == style,
+                            onClick = {
+                                model.update { it.copy(hapticStyle = style) }
+                                val preview = when (style) {
+                                    HapticStyle.LIGHT -> HapticFeedbackConstants.CLOCK_TICK
+                                    HapticStyle.DEFAULT -> HapticFeedbackConstants.GESTURE_START
+                                    HapticStyle.STRONG -> HapticFeedbackConstants.LONG_PRESS
+                                }
+                                view.performHapticFeedback(preview)
+                            },
+                            label = { Text(stringResource(hapticStyleLabel(style))) },
+                        )
+                    }
+                }
+            }
+        }
     }
+
+    SettingsGroup(title = stringResource(R.string.section_bubble)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(
+                text = stringResource(R.string.label_bubble_color),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                BubbleColor.entries.forEach { color ->
+                    val swatch = bubbleColorSwatch(color)
+                    FilterChip(
+                        selected = configuration.bubbleColor == color,
+                        onClick = { model.update { it.copy(bubbleColor = color) } },
+                        leadingIcon = {
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(swatch)
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                            )
+                        },
+                        label = { Text(stringResource(bubbleColorLabel(color))) },
+                    )
+                }
+            }
+        }
+        ThresholdSlider(
+            label = stringResource(R.string.label_bubble_opacity),
+            value = configuration.bubbleOpacity * 100f,
+            range = 30f..100f,
+            formatter = { stringResource(R.string.value_percent, it) },
+            supporting = stringResource(R.string.label_bubble_opacity_body),
+        ) { updated -> model.update { it.copy(bubbleOpacity = (updated / 100f).coerceIn(0.3f, 1.0f)) } }
+        ToggleRow(
+            label = stringResource(R.string.label_bubble_show_label),
+            checked = configuration.bubbleShowLabel,
+            supporting = stringResource(R.string.label_bubble_show_label_body),
+        ) { updated -> model.update { it.copy(bubbleShowLabel = updated) } }
+    }
+
+    if (!BuildConfig.IS_PLAY) ShizukuPermissionsSection(model)
+
+    BackupRestoreSection(model)
 
     val resetMessage = stringResource(R.string.snackbar_reset)
     val undo = stringResource(R.string.action_undo)
@@ -224,6 +337,162 @@ internal fun GestureSettingsScreen(model: AppModel, onOpen: (Screen) -> Unit) {
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
     ) {
         Text(stringResource(R.string.action_reset_defaults))
+    }
+}
+
+@StringRes
+private fun hapticStyleLabel(style: HapticStyle): Int = when (style) {
+    HapticStyle.LIGHT -> R.string.haptic_style_light
+    HapticStyle.DEFAULT -> R.string.haptic_style_default
+    HapticStyle.STRONG -> R.string.haptic_style_strong
+}
+
+@StringRes
+private fun bubbleColorLabel(color: BubbleColor): Int = when (color) {
+    BubbleColor.BLACK -> R.string.bubble_color_black
+    BubbleColor.DYNAMIC -> R.string.bubble_color_dynamic
+    BubbleColor.BLUE -> R.string.bubble_color_blue
+    BubbleColor.PURPLE -> R.string.bubble_color_purple
+    BubbleColor.TEAL -> R.string.bubble_color_teal
+    BubbleColor.WHITE -> R.string.bubble_color_white
+}
+
+@Composable
+private fun bubbleColorSwatch(color: BubbleColor): Color = when (color) {
+    BubbleColor.BLACK -> Color(0xFF000000)
+    BubbleColor.DYNAMIC -> MaterialTheme.colorScheme.primary
+    BubbleColor.BLUE -> Color(0xFF2563EB)
+    BubbleColor.PURPLE -> Color(0xFF7C3AED)
+    BubbleColor.TEAL -> Color(0xFF0D9488)
+    BubbleColor.WHITE -> Color(0xFFF8FAFC)
+}
+
+@Composable
+private fun ShizukuPermissionsSection(model: AppModel) {
+    val context = LocalContext.current
+    var tick by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        tick++
+        onPauseOrDispose { }
+    }
+    val allPermissions = remember {
+        listOf(
+            Manifest.permission.WRITE_SECURE_SETTINGS,
+            Manifest.permission.DUMP,
+            Manifest.permission.PACKAGE_USAGE_STATS,
+        )
+    }
+    val missing = remember(tick, model.gestureBar) {
+        allPermissions.filter { perm ->
+            context.checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED
+        }
+    }
+    val grantedCount = allPermissions.size - missing.size
+    SettingsGroup(title = stringResource(R.string.section_shizuku)) {
+        InfoRow(
+            title = stringResource(R.string.shizuku_title),
+            supporting = if (missing.isEmpty()) {
+                stringResource(R.string.shizuku_status_all_granted)
+            } else {
+                stringResource(R.string.shizuku_status_missing, grantedCount, allPermissions.size)
+            },
+            actions = if (missing.isEmpty()) {
+                null
+            } else {
+                {
+                    ShizukuGrantButton(
+                        permissions = missing,
+                        onGranted = {
+                            tick++
+                            model.refresh()
+                        },
+                        onMessage = model::showMessage,
+                    )
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun BackupRestoreSection(model: AppModel) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val snapshot = SettingsSnapshot(
+                        configuration = model.configuration,
+                        favourites = PackageListStore.favourites(context).packages.first(),
+                        bankApps = PackageListStore.bankApps(context).packages.first(),
+                    )
+                    val encoded = SettingsBackup.encode(snapshot)
+                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(encoded.toByteArray(Charsets.UTF_8))
+                    } ?: error("could not open file")
+                }.isSuccess
+            }
+            model.showMessage(
+                context.getString(if (ok) R.string.backup_export_success else R.string.backup_export_failed),
+            )
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)
+                        ?.use { it.readText() }
+                        ?: error("could not read file")
+                    SettingsBackup.decode(raw).getOrThrow()
+                }
+            }
+            result.onSuccess { snapshot ->
+                model.update { snapshot.configuration }
+                withContext(Dispatchers.IO) {
+                    PackageListStore.favourites(context).set(snapshot.favourites)
+                    PackageListStore.bankApps(context).set(snapshot.bankApps)
+                }
+                model.showMessage(context.getString(R.string.backup_import_success))
+            }.onFailure { error ->
+                model.showMessage(
+                    context.getString(
+                        R.string.backup_import_failed,
+                        error.message ?: error.javaClass.simpleName,
+                    ),
+                )
+            }
+        }
+    }
+    SettingsGroup(
+        title = stringResource(R.string.section_backup),
+        footer = stringResource(R.string.backup_body),
+    ) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            FilledTonalButton(
+                onClick = { exportLauncher.launch(SettingsBackup.DEFAULT_FILE_NAME) },
+            ) {
+                Text(stringResource(R.string.action_export_backup))
+            }
+            OutlinedButton(
+                onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+            ) {
+                Text(stringResource(R.string.action_import_backup))
+            }
+        }
     }
 }
 
@@ -298,7 +567,14 @@ private fun GestureBarSection(configuration: GestureConfiguration, bar: BarState
                 label = stringResource(R.string.label_hide_gesture_bar),
                 checked = false,
                 supporting = stringResource(R.string.hide_gesture_bar_needs_grant, GestureBarHider.GRANT_COMMAND),
-                actions = { CopyGrantButton() },
+                actions = {
+                    ShizukuGrantButton(
+                        permissions = listOf(Manifest.permission.WRITE_SECURE_SETTINGS),
+                        onGranted = model::refresh,
+                        onMessage = model::showMessage,
+                    )
+                    CopyGrantButton()
+                },
             ) {}
             BarState.STUCK_HIDDEN -> {
                 // It really is hidden, so the switch says on; only the phone's own screen can undo it.

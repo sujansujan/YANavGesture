@@ -1,4 +1,5 @@
 // Copyright (C) 2026  Vijayyaso
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-30
 //
 // This file is part of HyperGesture.
 //
@@ -17,6 +18,7 @@
 
 package com.vijayyaso.navgesture.ui
 
+import android.Manifest
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,7 +34,7 @@ import com.vijayyaso.navgesture.service.RuntimeShortcuts
  * they can be read, or when reading them failed for a reason the user cannot fix.
  */
 @Composable
-internal fun RuntimeShortcutsHint(access: RuntimeAccess) {
+internal fun RuntimeShortcutsHint(access: RuntimeAccess, onGranted: () -> Unit = {}) {
     val context = LocalContext.current
     when (access) {
         RuntimeAccess.NEEDS_GRANT -> InfoRow(
@@ -40,6 +42,10 @@ internal fun RuntimeShortcutsHint(access: RuntimeAccess) {
             supporting = stringResource(R.string.runtime_shortcuts_needs_grant, RuntimeShortcuts.GRANT_COMMANDS),
             supportingTag = TestTags.RUNTIME_SHORTCUTS_HINT,
             actions = {
+                ShizukuGrantButton(
+                    permissions = listOf(Manifest.permission.DUMP, Manifest.permission.PACKAGE_USAGE_STATS),
+                    onGranted = onGranted,
+                )
                 CopyButton(
                     text = RuntimeShortcuts.GRANT_COMMANDS,
                     label = stringResource(R.string.action_copy_commands),

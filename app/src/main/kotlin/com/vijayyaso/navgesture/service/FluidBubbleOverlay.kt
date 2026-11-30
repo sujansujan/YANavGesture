@@ -1,6 +1,6 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
 // Copyright (C) 2026  Victor Eduardo (@victoresidoro)
-// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-29
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-30
 //
 // This file is part of HyperGesture.
 //
@@ -28,6 +28,10 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
+import android.graphics.Typeface
+import android.os.Build
+import android.text.TextPaint
+import android.text.TextUtils
 import android.animation.ValueAnimator
 import android.util.Log
 import android.view.Choreographer
@@ -35,6 +39,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import com.vijayyaso.navgesture.gesture.ActionIcon
+import com.vijayyaso.navgesture.gesture.BubbleColor
 import com.vijayyaso.navgesture.gesture.BubbleMotion
 import com.vijayyaso.navgesture.gesture.FluidBubble
 import com.vijayyaso.navgesture.gesture.ScreenEdge
@@ -63,11 +68,30 @@ internal class FluidBubbleOverlay(
     private val edge: ScreenEdge,
     private val geometry: ScreenGeometry,
     private val iconFor: (SwipeAction) -> Bitmap? = { null },
+    private val labelFor: (SwipeAction) -> String? = { null },
+    bubbleColor: BubbleColor = BubbleColor.BLACK,
+    private val bubbleOpacity: Float = 1f,
+    private val showLabel: Boolean = false,
 ) {
 
-    private val view = BubbleView(context, edge, geometry.density)
+    private val palette = resolvePalette(context, bubbleColor)
 
-    private val depthPx: Int = ceil((FluidBubble.MAX_RISE_DP + MARGIN_DP) * geometry.density).toInt()
+    private val view = BubbleView(
+        context = context,
+        edge = edge,
+        density = geometry.density,
+        fillColor = palette.first,
+        foregroundColor = palette.second,
+        showLabel = showLabel,
+    )
+
+    private val depthPx: Int = ceil(
+        (FluidBubble.MAX_RISE_DP + MARGIN_DP + if (showLabel) {
+            if (edge == ScreenEdge.BOTTOM) LABEL_BOTTOM_EXTRA_DP else LABEL_SIDE_EXTRA_DP
+        } else {
+            0f
+        }) * geometry.density,
+    ).toInt()
 
     private var attached = false
 
@@ -122,9 +146,9 @@ internal class FluidBubbleOverlay(
             is TrackerAction.Armed -> {
                 disarmed = false
                 show(x, y)
-                view.setAction(action.pending, iconFor(action.pending))
+                view.setAction(action.pending, iconFor(action.pending), labelFor(action.pending))
             }
-            is TrackerAction.Pending -> view.setAction(action.action, iconFor(action.action))
+            is TrackerAction.Pending -> view.setAction(action.action, iconFor(action.action), labelFor(action.action))
             TrackerAction.Disarmed -> {
                 disarmed = true
                 if (shown) view.moveTo(along(x, y), 0f)
@@ -181,7 +205,7 @@ internal class FluidBubbleOverlay(
     private fun setWindowVisible(visible: Boolean) {
         if (!attached) return
         val params = view.layoutParams as? WindowManager.LayoutParams ?: return
-        val alpha = if (visible) 1f else 0f
+        val alpha = if (visible) bubbleOpacity.coerceIn(0.3f, 1.0f) else 0f
         if (params.alpha == alpha) return
         params.alpha = alpha
         runCatching { windowManager.updateViewLayout(view, params) }
@@ -192,6 +216,9 @@ internal class FluidBubbleOverlay(
         context: Context,
         private val edge: ScreenEdge,
         private val density: Float,
+        private val fillColor: Int,
+        private val foregroundColor: Int,
+        private val showLabel: Boolean,
     ) : View(context) {
 
         private val overhangPx = density
@@ -200,6 +227,7 @@ internal class FluidBubbleOverlay(
 
         private var glyph = ActionIcon.NONE
         private var actionBitmap: Bitmap? = null
+        private var actionLabel: String? = null
         private var running = false
         private var lastFrameNanos = 0L
         private var onSettled: (() -> Unit)? = null
@@ -212,17 +240,24 @@ internal class FluidBubbleOverlay(
         private val shape = Path()
         private val head = Path()
         private val clipPath = Path()
-        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = FILL }
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillColor }
         private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val icon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = ICON_STROKE_DP * density
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
-            color = Color.WHITE
+            color = foregroundColor
+        }
+        private val labelFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillColor }
+        private val labelText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = foregroundColor
+            textSize = LABEL_TEXT_DP * density
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         private val iconPath = Path()
         private val box = RectF()
+        private val pillBox = RectF()
 
         fun start(at: Float) {
             onSettled = null
@@ -237,9 +272,10 @@ internal class FluidBubbleOverlay(
             runSprings()
         }
 
-        fun setAction(action: SwipeAction, bitmap: Bitmap?) {
+        fun setAction(action: SwipeAction, bitmap: Bitmap?, label: String?) {
             glyph = action.icon
             actionBitmap = bitmap
+            actionLabel = label?.takeIf { it.isNotBlank() }
             invalidate()
         }
 
@@ -324,6 +360,7 @@ internal class FluidBubbleOverlay(
             canvas.drawPath(shape, fill)
             canvas.drawPath(head, fill)
             drawIcon(canvas, headX, headY, drop.headRadius * (r / (2 * drop.headRadius)).coerceIn(0f, 1f))
+            if (showLabel) drawLabel(canvas, headX, headY, drop.headRadius)
         }
 
         // Edge-relative (along, rise) to view x and y.
@@ -496,6 +533,15 @@ internal class FluidBubbleOverlay(
                     iconPath.moveTo(cx - radius * 0.5f, cy - radius * 0.48f)
                     iconPath.lineTo(cx + radius * 0.5f, cy - radius * 0.48f)
                 }
+                ActionIcon.ASSIST -> {
+                    // Magnifying glass for Search / Assist.
+                    val lensR = radius * 0.56f
+                    val lensCx = cx - radius * 0.18f
+                    val lensCy = cy - radius * 0.18f
+                    iconPath.addCircle(lensCx, lensCy, lensR, Path.Direction.CW)
+                    iconPath.moveTo(lensCx + lensR * 0.72f, lensCy + lensR * 0.72f)
+                    iconPath.lineTo(cx + radius * 0.85f, cy + radius * 0.85f)
+                }
                 ActionIcon.TASKER -> {
                     // Lightning bolt for Tasker tasks.
                     iconPath.moveTo(cx + radius * 0.15f, cy - radius * 0.95f)
@@ -533,23 +579,74 @@ internal class FluidBubbleOverlay(
                     iconPath.lineTo(cx + radius * 0.75f, cy - radius * 0.75f)
                     iconPath.lineTo(cx + radius * 0.75f, cy - radius * 0.25f)
                 }
+                ActionIcon.APP_ACTIVITY -> {
+                    // Window frame with title bar fallback for custom activity launches.
+                    box.set(cx - radius * 0.8f, cy - radius * 0.65f, cx + radius * 0.8f, cy + radius * 0.65f)
+                    iconPath.addRoundRect(box, radius * 0.18f, radius * 0.18f, Path.Direction.CW)
+                    iconPath.moveTo(cx - radius * 0.8f, cy - radius * 0.22f)
+                    iconPath.lineTo(cx + radius * 0.8f, cy - radius * 0.22f)
+                }
             }
             canvas.drawPath(iconPath, icon)
         }
 
-        private companion object {
-            /** Solid black, like FNG's default fill. */
-            val FILL: Int = Color.BLACK
+        private fun drawLabel(canvas: Canvas, headX: Float, headY: Float, headRadius: Float) {
+            val raw = actionLabel ?: return
+            val alpha = motion.iconAlpha.value.coerceIn(0f, 1f)
+            if (alpha <= 0.05f || glyph == ActionIcon.NONE) return
+            val padH = LABEL_PAD_H_DP * density
+            val padV = LABEL_PAD_V_DP * density
+            val gap = LABEL_GAP_DP * density
+            val maxTextWidth = LABEL_MAX_TEXT_DP * density
+            val text = TextUtils.ellipsize(raw, labelText, maxTextWidth, TextUtils.TruncateAt.END).toString()
+            val textWidth = labelText.measureText(text)
+            val fm = labelText.fontMetrics
+            val textHeight = fm.descent - fm.ascent
+            val pillW = textWidth + padH * 2f
+            val pillH = textHeight + padV * 2f
+            val margin = 4f * density
 
+            val left: Float
+            val top: Float
+            when (edge) {
+                ScreenEdge.LEFT -> {
+                    left = (headX + headRadius + gap).coerceIn(margin, (width - pillW - margin).coerceAtLeast(margin))
+                    top = (headY - pillH / 2f).coerceIn(margin, (height - pillH - margin).coerceAtLeast(margin))
+                }
+                ScreenEdge.RIGHT -> {
+                    left = (headX - headRadius - gap - pillW).coerceIn(margin, (width - pillW - margin).coerceAtLeast(margin))
+                    top = (headY - pillH / 2f).coerceIn(margin, (height - pillH - margin).coerceAtLeast(margin))
+                }
+                ScreenEdge.BOTTOM -> {
+                    left = (headX - pillW / 2f).coerceIn(margin, (width - pillW - margin).coerceAtLeast(margin))
+                    top = (headY - headRadius - gap - pillH).coerceIn(margin, (height - pillH - margin).coerceAtLeast(margin))
+                }
+            }
+            pillBox.set(left, top, left + pillW, top + pillH)
+            labelFill.alpha = (alpha * 235f).toInt()
+            labelText.alpha = (alpha * 255f).toInt()
+            val radius = pillH / 2f
+            canvas.drawRoundRect(pillBox, radius, radius, labelFill)
+            val baseline = top + padV - fm.ascent
+            canvas.drawText(text, left + padH, baseline, labelText)
+        }
+
+        private companion object {
             const val ICON_STROKE_DP = 1.8f
 
             /** The drawn vector icon fills most, not all, of the head. */
             const val ICON_FILL = 0.6f
 
-            /** Circular app/shortcut bitmap fill inside the head, keeping a clean black rim. */
+            /** Circular app/shortcut bitmap fill inside the head, keeping a clean rim. */
             const val APP_ICON_FILL = 0.74f
 
             const val MIN_DRAWN_PX = 0.5f
+
+            const val LABEL_TEXT_DP = 12f
+            const val LABEL_PAD_H_DP = 10f
+            const val LABEL_PAD_V_DP = 5f
+            const val LABEL_GAP_DP = 8f
+            const val LABEL_MAX_TEXT_DP = 124f
         }
     }
 
@@ -558,5 +655,26 @@ internal class FluidBubbleOverlay(
 
         /** Room past the tallest drop for its wobble (about 13% over). */
         const val MARGIN_DP = 10f
+
+        /** Extra bubble window depth when showing compact action labels beside the head. */
+        const val LABEL_SIDE_EXTRA_DP = 160f
+        const val LABEL_BOTTOM_EXTRA_DP = 44f
+
+        fun resolvePalette(context: Context, color: BubbleColor): Pair<Int, Int> = when (color) {
+            BubbleColor.BLACK -> Color.BLACK to Color.WHITE
+            BubbleColor.DYNAMIC -> {
+                val accent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    runCatching { context.getColor(android.R.color.system_accent1_600) }
+                        .getOrDefault(0xFF2563EB.toInt())
+                } else {
+                    0xFF2563EB.toInt()
+                }
+                accent to Color.WHITE
+            }
+            BubbleColor.BLUE -> 0xFF2563EB.toInt() to Color.WHITE
+            BubbleColor.PURPLE -> 0xFF7C3AED.toInt() to Color.WHITE
+            BubbleColor.TEAL -> 0xFF0D9488.toInt() to Color.WHITE
+            BubbleColor.WHITE -> 0xFFF8FAFC.toInt() to 0xFF111827.toInt()
+        }
     }
 }

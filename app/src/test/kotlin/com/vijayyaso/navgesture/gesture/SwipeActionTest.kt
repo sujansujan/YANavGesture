@@ -1,5 +1,5 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
-// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-29
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-30
 //
 // This file is part of HyperGesture.
 //
@@ -73,6 +73,8 @@ class SwipeActionTest {
         val settling = listOf(
             SwipeAction.OpenApp("com.whatsapp"),
             SwipeAction.AppShortcut("com.google.android.keep", "new_note"),
+            SwipeAction.AppActivity("com.sujan.pipe", "com.sujan.pipe.PipeOverlayActivity"),
+            SwipeAction.Assist,
             SwipeAction.PreviousApp,
             SwipeAction.Screenshot,
         )
@@ -98,10 +100,36 @@ class SwipeActionTest {
         assertEquals(ActionIcon.POWER_MENU, SwipeAction.PowerMenu.icon)
         assertEquals(ActionIcon.SPLIT_SCREEN, SwipeAction.SplitScreen.icon)
         assertEquals(ActionIcon.TORCH, SwipeAction.Torch.icon)
+        assertEquals(ActionIcon.ASSIST, SwipeAction.Assist.icon)
         assertEquals(ActionIcon.TASKER, SwipeAction.TaskerTask("Toggle VPN").icon)
         assertEquals(ActionIcon.OPEN_APP, SwipeAction.OpenApp("com.whatsapp").icon)
         assertEquals(ActionIcon.APP_SHORTCUT, SwipeAction.AppShortcut("com.google.android.keep", "new_note").icon)
+        assertEquals(ActionIcon.APP_ACTIVITY, SwipeAction.AppActivity("com.sujan.pipe", "com.sujan.pipe.PipeOverlayActivity").icon)
         assertEquals(ActionIcon.NONE, SwipeAction.None.icon)
+    }
+
+    @Test fun `assist and app activities round trip through their ids`() {
+        assertEquals("assist", SwipeAction.Assist.id)
+        assertEquals(SwipeAction.Assist, SwipeAction.decode("assist"))
+        assertTrue(SwipeAction.Assist in SwipeAction.fixed)
+
+        val act = SwipeAction.AppActivity("com.sujan.pipe", "com.sujan.pipe.PipeOverlayActivity")
+        assertEquals("activity:com.sujan.pipe/com.sujan.pipe.PipeOverlayActivity", act.id)
+        assertEquals(act, SwipeAction.decode(act.id))
+        assertEquals(SwipeAction.None, SwipeAction.decode("activity:"))
+        assertEquals(SwipeAction.None, SwipeAction.decode("activity:com.sujan.pipe"))
+        assertEquals(SwipeAction.None, SwipeAction.decode("activity:com.sujan.pipe/"))
+        assertEquals(SwipeAction.None, SwipeAction.decode("activity:/MainActivity"))
+    }
+
+    @Test fun `haptic styles and bubble colors decode cleanly with safe fallbacks`() {
+        HapticStyle.entries.forEach { assertEquals(it, HapticStyle.decode(it.name)) }
+        assertEquals(HapticStyle.DEFAULT, HapticStyle.decode("UNKNOWN"))
+        assertEquals(HapticStyle.DEFAULT, HapticStyle.decode(null))
+
+        BubbleColor.entries.forEach { assertEquals(it, BubbleColor.decode(it.name)) }
+        assertEquals(BubbleColor.BLACK, BubbleColor.decode("RAINBOW"))
+        assertEquals(BubbleColor.BLACK, BubbleColor.decode(null))
     }
 
     @Test fun `a tasker task round trips through its id and rejects blank names`() {

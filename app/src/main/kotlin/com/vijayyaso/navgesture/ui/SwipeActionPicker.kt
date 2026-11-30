@@ -1,5 +1,5 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
-// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-29
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-30
 //
 // This file is part of HyperGesture.
 //
@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.FilledTonalButton
@@ -81,6 +82,8 @@ import com.vijayyaso.navgesture.service.NavGestureAccessibilityService
 import com.vijayyaso.navgesture.gesture.AppListStyle
 import com.vijayyaso.navgesture.gesture.SlotId
 import com.vijayyaso.navgesture.gesture.SwipeAction
+import com.vijayyaso.navgesture.service.ActivityCatalog
+import com.vijayyaso.navgesture.service.ActivityEntry
 import com.vijayyaso.navgesture.service.RuntimeAccess
 import com.vijayyaso.navgesture.service.ShortcutCatalog
 import com.vijayyaso.navgesture.service.ShortcutEntry
@@ -153,8 +156,25 @@ internal fun shortcutLabel(shortcut: SwipeAction): String = when (shortcut) {
         stringResource(R.string.corner_open_named_app, label)
     }
     is SwipeAction.AppShortcut -> appShortcutLabel(shortcut)
+    is SwipeAction.AppActivity -> appActivityLabel(shortcut)
     is SwipeAction.TaskerTask -> stringResource(R.string.tasker_named_task, shortcut.taskName)
     SwipeAction.Torch -> stringResource(R.string.corner_torch)
+    SwipeAction.Assist -> stringResource(R.string.corner_assist)
+}
+
+/** "App: Activity", read off the main thread; says so when the activity is gone. */
+@Composable
+private fun appActivityLabel(activity: SwipeAction.AppActivity): String {
+    val context = LocalContext.current
+    val names by produceState<List<String>?>(initialValue = null, activity.id) {
+        value = withContext(Dispatchers.IO) {
+            val described = ActivityCatalog.describe(context, activity.packageName, activity.className)
+            if (described == null) emptyList() else listOf(described.first, described.second)
+        }
+    }
+    val loaded = names ?: return stringResource(R.string.switcher_loading)
+    if (loaded.isEmpty()) return stringResource(R.string.corner_app_activity_missing)
+    return stringResource(R.string.corner_app_activity_named, loaded[0], loaded[1])
 }
 
 /** "App: Shortcut", read off the main thread; says so when the app no longer offers it. */
@@ -219,6 +239,7 @@ internal fun SwipeActionPickerScreen(slot: SlotId, model: AppModel, onDone: () -
     val apps by rememberLaunchableApps()
     TaskerGroup(query.trim(), current, pick)
     AppShortcutsGroup(apps, query.trim(), current, pick)
+    AppActivitiesGroup(apps, query.trim(), current, pick)
     OpenAppGroup(apps, query.trim(), current, pick)
 }
 
@@ -264,8 +285,9 @@ internal fun fixedIcon(shortcut: SwipeAction): GroupIcon? = when (shortcut) {
     SwipeAction.Recents -> GroupIcon(RecentsGlyph, IconTint.BLUE)
     SwipeAction.PreviousApp -> GroupIcon(Icons.Filled.Refresh, IconTint.BLUE)
     SwipeAction.Torch -> GroupIcon(TorchGlyph, IconTint.ORANGE)
+    SwipeAction.Assist -> GroupIcon(Icons.Filled.Search, IconTint.PURPLE)
     is SwipeAction.TaskerTask -> GroupIcon(TaskerGlyph, IconTint.ORANGE)
-    is SwipeAction.OpenApp, is SwipeAction.AppShortcut -> null
+    is SwipeAction.OpenApp, is SwipeAction.AppShortcut, is SwipeAction.AppActivity -> null
 }
 
 /** A row that picks: a check mark marks the current choice, and it reads as a radio button. */
@@ -458,7 +480,7 @@ private fun AppShortcutsGroup(
             return@SettingsGroup
         }
         // github build only: how to unlock the run-time shortcuts, when they are locked.
-        RuntimeShortcutsHint(loaded.access)
+        RuntimeShortcutsHint(loaded.access, onGranted = { returns++ })
         loaded.apps.forEach { entry ->
             val appMatches = entry.app.label.contains(query, ignoreCase = true)
             val shown = if (query.isEmpty() || appMatches) {
@@ -527,6 +549,91 @@ private fun AppHeaderRow(app: LaunchableApp, expanded: Boolean, tag: String, onT
             .clickable(role = Role.Button, onClick = onToggle)
             .semantics { stateDescription = state },
     )
+}
+
+@Composable
+private fun AppActivitiesGroup(
+    apps: List<LaunchableApp>?,
+    query: String,
+    current: SwipeAction,
+    pick: (SwipeAction) -> Unit,
+) {
+    val chosenPackage = (current as? SwipeAction.AppActivity)?.packageName
+    var open by remember(chosenPackage) { mutableStateOf(setOfNotNull(chosenPackage)) }
+    SettingsGroup(
+        title = stringResource(R.string.corner_section_app_activities),
+        footer = stringResource(R.string.corner_app_activities_body),
+    ) {
+        if (apps == null) {
+            FootNote(stringResource(R.string.switcher_loading))
+            return@SettingsGroup
+        }
+        val filtered = apps.filter {
+            query.isEmpty() ||
+                it.label.contains(query, ignoreCase = true) ||
+                it.packageName.contains(query, ignoreCase = true)
+        }
+        if (filtered.isEmpty()) {
+            FootNote(stringResource(R.string.apps_no_match))
+            return@SettingsGroup
+        }
+        filtered.forEach { app ->
+            val name = app.packageName
+            val expanded = name in open
+            key(name) {
+                Column {
+                    AppHeaderRow(app, expanded, tag = "activity_app_$name") {
+                        open = if (name in open) open - name else open + name
+                    }
+                    AnimatedVisibility(visible = expanded, enter = BlockEnter, exit = BlockExit) {
+                        ExpandedAppActivities(app, current, pick)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandedAppActivities(
+    app: LaunchableApp,
+    current: SwipeAction,
+    pick: (SwipeAction) -> Unit,
+) {
+    val context = LocalContext.current
+    val iconPx = (40 * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+    val loaded by produceState<List<Pair<ActivityEntry, ImageBitmap?>>?>(
+        initialValue = null,
+        app.packageName,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            ActivityCatalog.forPackage(context, app.packageName).map { entry ->
+                val bmp = runCatching {
+                    ActivityCatalog.icon(context, entry.packageName, entry.className)?.toIconBitmap(iconPx)
+                }.getOrNull()
+                entry to bmp
+            }
+        }
+    }
+    Column {
+        val entries = loaded
+        if (entries == null) {
+            FootNote(stringResource(R.string.switcher_loading), Modifier.padding(start = 40.dp))
+        } else if (entries.isEmpty()) {
+            FootNote(stringResource(R.string.corner_app_activities_empty), Modifier.padding(start = 40.dp))
+        } else {
+            entries.forEach { (entry, icon) ->
+                val action = SwipeAction.AppActivity(entry.packageName, entry.className)
+                PickRow(
+                    title = entry.label,
+                    supporting = entry.shortName.takeIf { it != entry.label },
+                    selected = current == action,
+                    modifier = Modifier.padding(start = 40.dp),
+                    leading = { AppIconImage(icon ?: app.icon) },
+                ) { pick(action) }
+            }
+        }
+    }
 }
 
 @Composable

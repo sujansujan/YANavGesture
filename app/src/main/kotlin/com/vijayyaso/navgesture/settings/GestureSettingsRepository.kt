@@ -1,5 +1,6 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
 // Copyright (C) 2026  Victor Eduardo (@victoresidoro)
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-30
 //
 // This file is part of HyperGesture.
 //
@@ -30,7 +31,9 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.vijayyaso.navgesture.gesture.AppListStyle
+import com.vijayyaso.navgesture.gesture.BubbleColor
 import com.vijayyaso.navgesture.gesture.GestureConfiguration
+import com.vijayyaso.navgesture.gesture.HapticStyle
 import com.vijayyaso.navgesture.gesture.ScreenEdge
 import com.vijayyaso.navgesture.gesture.SwipeAction
 import com.vijayyaso.navgesture.gesture.SwipeSlots
@@ -91,6 +94,11 @@ class GestureSettingsRepository(
             preferences.remove(LEFT_EDGE_BACK)
             preferences.remove(RIGHT_EDGE_BACK)
             preferences[HAPTIC_FEEDBACK] = updated.hapticFeedbackEnabled
+            preferences[HAPTIC_STYLE] = updated.hapticStyle.name
+            preferences[BUBBLE_COLOR] = updated.bubbleColor.name
+            preferences[BUBBLE_OPACITY] = updated.bubbleOpacity.coerceIn(0.3f, 1.0f)
+            preferences[BUBBLE_SHOW_LABEL] = updated.bubbleShowLabel
+            preferences[KEYBOARD_AWARE_STRIPS] = updated.keyboardAwareStrips
             preferences[HIDE_GESTURE_BAR] = updated.hideGestureBar
             preferences[LANDSCAPE_CONFIRM] = updated.landscapeConfirmEnabled
             preferences[CIRCLE_TO_SEARCH] = updated.circleToSearchEnabled
@@ -131,6 +139,11 @@ class GestureSettingsRepository(
             longSwipeDp = preferences[LONG_SWIPE_DP] ?: defaults.longSwipeDp,
             waitMs = preferences[WAIT_MS] ?: defaults.waitMs,
             hapticFeedbackEnabled = preferences[HAPTIC_FEEDBACK] ?: defaults.hapticFeedbackEnabled,
+            hapticStyle = preferences[HAPTIC_STYLE]?.let(HapticStyle::decode) ?: defaults.hapticStyle,
+            bubbleColor = preferences[BUBBLE_COLOR]?.let(BubbleColor::decode) ?: defaults.bubbleColor,
+            bubbleOpacity = (preferences[BUBBLE_OPACITY] ?: defaults.bubbleOpacity).coerceIn(0.3f, 1.0f),
+            bubbleShowLabel = preferences[BUBBLE_SHOW_LABEL] ?: defaults.bubbleShowLabel,
+            keyboardAwareStrips = preferences[KEYBOARD_AWARE_STRIPS] ?: defaults.keyboardAwareStrips,
             hideGestureBar = preferences[HIDE_GESTURE_BAR] ?: defaults.hideGestureBar,
             landscapeConfirmEnabled =
                 preferences[LANDSCAPE_CONFIRM] ?: defaults.landscapeConfirmEnabled,
@@ -199,6 +212,11 @@ class GestureSettingsRepository(
         val LONG_SWIPE_DP = floatPreferencesKey("long_swipe_dp")
         val WAIT_MS = longPreferencesKey("wait_ms")
         val HAPTIC_FEEDBACK = booleanPreferencesKey("haptic_feedback_enabled")
+        val HAPTIC_STYLE = stringPreferencesKey("haptic_style")
+        val BUBBLE_COLOR = stringPreferencesKey("bubble_color")
+        val BUBBLE_OPACITY = floatPreferencesKey("bubble_opacity")
+        val BUBBLE_SHOW_LABEL = booleanPreferencesKey("bubble_show_label")
+        val KEYBOARD_AWARE_STRIPS = booleanPreferencesKey("keyboard_aware_strips")
         val HIDE_GESTURE_BAR = booleanPreferencesKey("hide_gesture_bar")
         val LANDSCAPE_CONFIRM = booleanPreferencesKey("landscape_confirm_enabled")
         val CIRCLE_TO_SEARCH = booleanPreferencesKey("circle_to_search_enabled")

@@ -22,4 +22,4 @@ import com.vijayyaso.navgesture.service.RuntimeAccess
 
 /** The play build never reads run-time shortcuts, so it has no step to explain. */
 @Composable
-internal fun RuntimeShortcutsHint(access: RuntimeAccess) {}
+internal fun RuntimeShortcutsHint(access: RuntimeAccess, onGranted: () -> Unit = {}) {}

@@ -1,6 +1,6 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
 // Copyright (C) 2026  Victor Eduardo (@victoresidoro)
-// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-29
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-30
 //
 // This file is part of HyperGesture.
 //
@@ -91,9 +91,40 @@ enum class ActionIcon {
     POWER_MENU,
     SPLIT_SCREEN,
     TORCH,
+    ASSIST,
     TASKER,
     OPEN_APP,
     APP_SHORTCUT,
+    APP_ACTIVITY,
+}
+
+/** Haptic feedback feel for gesture triggers and holds. */
+enum class HapticStyle {
+    LIGHT,
+    DEFAULT,
+    STRONG,
+    ;
+
+    companion object {
+        fun decode(stored: String?): HapticStyle =
+            entries.firstOrNull { it.name == stored } ?: DEFAULT
+    }
+}
+
+/** Fill color theme for the fluid edge bubble. */
+enum class BubbleColor {
+    BLACK,
+    DYNAMIC,
+    BLUE,
+    PURPLE,
+    TEAL,
+    WHITE,
+    ;
+
+    companion object {
+        fun decode(stored: String?): BubbleColor =
+            entries.firstOrNull { it.name == stored } ?: BLACK
+    }
 }
 
 enum class ScreenEdge { LEFT, RIGHT, BOTTOM }
@@ -148,7 +179,7 @@ sealed interface SwipeAction {
     /** The action waits 80 ms before it runs, so the strips are back on screen first. */
     val settles: Boolean
         get() = when (this) {
-            is OpenApp, is AppShortcut, PreviousApp, Screenshot -> true
+            is OpenApp, is AppShortcut, is AppActivity, Assist, PreviousApp, Screenshot -> true
             else -> false
         }
 
@@ -176,9 +207,11 @@ sealed interface SwipeAction {
             PowerMenu -> ActionIcon.POWER_MENU
             SplitScreen -> ActionIcon.SPLIT_SCREEN
             Torch -> ActionIcon.TORCH
+            Assist -> ActionIcon.ASSIST
             is TaskerTask -> ActionIcon.TASKER
             is OpenApp -> ActionIcon.OPEN_APP
             is AppShortcut -> ActionIcon.APP_SHORTCUT
+            is AppActivity -> ActionIcon.APP_ACTIVITY
         }
 
     data object None : SwipeAction {
@@ -237,6 +270,11 @@ sealed interface SwipeAction {
         override val id: String = "torch"
     }
 
+    /** Starts the device's default digital assistant / search overlay (ACTION_ASSIST). */
+    data object Assist : SwipeAction {
+        override val id: String = "assist"
+    }
+
     data class OpenApp(val packageName: String) : SwipeAction {
         override val id: String = APP_PREFIX + packageName
     }
@@ -244,6 +282,11 @@ sealed interface SwipeAction {
     /** One of an app's fixed shortcuts (the actions its icon offers on a long press). */
     data class AppShortcut(val packageName: String, val shortcutId: String) : SwipeAction {
         override val id: String = SHORTCUT_PREFIX + packageName + "/" + shortcutId
+    }
+
+    /** Launches a specific exported activity of an installed app directly. */
+    data class AppActivity(val packageName: String, val className: String) : SwipeAction {
+        override val id: String = ACTIVITY_PREFIX + packageName + "/" + className
     }
 
     /** Runs a named Tasker task/shortcut via Tasker's external broadcast API. */
@@ -254,6 +297,7 @@ sealed interface SwipeAction {
     companion object {
         private const val APP_PREFIX = "app:"
         private const val SHORTCUT_PREFIX = "shortcut:"
+        private const val ACTIVITY_PREFIX = "activity:"
         private const val TASKER_PREFIX = "tasker:"
 
         // Both lists are lazy: the interface has default members, so a first entry such as
@@ -276,6 +320,7 @@ sealed interface SwipeAction {
                 PowerMenu,
                 SplitScreen,
                 Torch,
+                Assist,
             )
         }
 
@@ -298,6 +343,14 @@ sealed interface SwipeAction {
                 val packageName = rest.substring(0, slash)
                 val shortcutId = rest.substring(slash + 1)
                 return if (packageName.isBlank() || shortcutId.isBlank()) None else AppShortcut(packageName, shortcutId)
+            }
+            if (stored.startsWith(ACTIVITY_PREFIX)) {
+                val rest = stored.removePrefix(ACTIVITY_PREFIX)
+                val slash = rest.indexOf('/')
+                if (slash < 1) return None
+                val packageName = rest.substring(0, slash)
+                val className = rest.substring(slash + 1)
+                return if (packageName.isBlank() || className.isBlank()) None else AppActivity(packageName, className)
             }
             if (stored.startsWith(TASKER_PREFIX)) {
                 val taskName = stored.removePrefix(TASKER_PREFIX)
@@ -357,6 +410,16 @@ data class GestureConfiguration(
     /** How long a side swipe must stay still to count as "swipe and wait". */
     val waitMs: Long = 350L,
     val hapticFeedbackEnabled: Boolean = true,
+    /** Strength/style of view haptic feedback when [hapticFeedbackEnabled] is on. */
+    val hapticStyle: HapticStyle = HapticStyle.DEFAULT,
+    /** Fill color theme of the fluid gesture bubble. */
+    val bubbleColor: BubbleColor = BubbleColor.BLACK,
+    /** Opacity of the fluid gesture bubble, from 0.3 to 1.0. */
+    val bubbleOpacity: Float = 1.0f,
+    /** Shows a compact pill with the pending action name next to the bubble while gesturing. */
+    val bubbleShowLabel: Boolean = false,
+    /** Keeps side edge strips above the soft keyboard so typing near edges never misfires. */
+    val keyboardAwareStrips: Boolean = true,
     /** Off by default: it changes a system setting, and needs a one-time adb grant. */
     val hideGestureBar: Boolean = false,
     /** On by default, as HyperOS asks for a second bottom swipe in a landscape app. */
@@ -418,11 +481,16 @@ data class GestureConfiguration(
         longSwipeDp = source.longSwipeDp,
         waitMs = source.waitMs,
         landscapeConfirmEnabled = source.landscapeConfirmEnabled,
+        keyboardAwareStrips = source.keyboardAwareStrips,
         sideMinimumSwipeDistanceDp = source.sideMinimumSwipeDistanceDp,
         bottomMinimumSwipeDistanceDp = source.bottomMinimumSwipeDistanceDp,
         recentsLinePercent = source.recentsLinePercent,
         maximumArmDurationMs = source.maximumArmDurationMs,
         hapticFeedbackEnabled = source.hapticFeedbackEnabled,
+        hapticStyle = source.hapticStyle,
+        bubbleColor = source.bubbleColor,
+        bubbleOpacity = source.bubbleOpacity,
+        bubbleShowLabel = source.bubbleShowLabel,
     )
 
     companion object {

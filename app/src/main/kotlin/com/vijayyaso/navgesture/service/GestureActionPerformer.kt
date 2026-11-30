@@ -1,6 +1,6 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
 // Copyright (C) 2026  Victor Eduardo (@victoresidoro)
-// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-29
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-30
 //
 // This file is part of HyperGesture.
 //
@@ -20,6 +20,7 @@
 package com.vijayyaso.navgesture.service
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -65,6 +66,7 @@ class GestureActionPerformer(private val service: AccessibilityService) {
     /** Runs an action. The two app-list actions are the overlay's, not this. */
     fun perform(action: SwipeAction): Boolean {
         if (action is SwipeAction.AppShortcut) return appShortcut(action)
+        if (action is SwipeAction.AppActivity) return appActivity(action)
         if (action is SwipeAction.TaskerTask) return taskerTask(action)
         val globalAction = when (action) {
             SwipeAction.Back -> return global("Back", AccessibilityService.GLOBAL_ACTION_BACK)
@@ -88,12 +90,47 @@ class GestureActionPerformer(private val service: AccessibilityService) {
                 if (toggled) Log.i(TAG, "ACTION_PERFORMED torch")
                 return toggled
             }
+            SwipeAction.Assist -> return assist()
             SwipeAction.None, SwipeAction.RecentsList, SwipeAction.FavouritesList,
-            is SwipeAction.AppShortcut, is SwipeAction.TaskerTask,
+            is SwipeAction.AppShortcut, is SwipeAction.AppActivity, is SwipeAction.TaskerTask,
             -> return false
         }
         Log.i(TAG, "SWIPE_ACTION ${action.id}")
         return global(action.id, globalAction)
+    }
+
+    /** Launches the default digital assistant / search overlay without pulling Home behind it. */
+    private fun assist(): Boolean {
+        Log.i(TAG, "SWIPE_ACTION ${SwipeAction.Assist.id}")
+        val actions = listOf(
+            Intent.ACTION_ASSIST,
+            Intent.ACTION_SEARCH_LONG_PRESS,
+            Intent.ACTION_VOICE_COMMAND,
+        )
+        for (intentAction in actions) {
+            val intent = Intent(intentAction).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val started = runCatching { service.startActivity(intent) }.isSuccess
+            if (started) {
+                lastFailure = null
+                Log.i(TAG, "ACTION_PERFORMED assist ($intentAction)")
+                return true
+            }
+        }
+        lastFailure = "assist: no assistant or search overlay found"
+        Log.w(TAG, lastFailure.orEmpty())
+        return false
+    }
+
+    /** Starts a specific exported activity directly. */
+    private fun appActivity(activity: SwipeAction.AppActivity): Boolean {
+        Log.i(TAG, "SWIPE_ACTION ${activity.id}")
+        val launched = ActivityCatalog.launch(service, activity.packageName, activity.className)
+        if (launched) {
+            Log.i(TAG, "ACTION_PERFORMED ${activity.id}")
+        } else {
+            lastFailure = "${activity.id}: ${ActivityCatalog.lastFailure}"
+        }
+        return launched
     }
 
     /** Runs a named Tasker task off the touch thread via Tasker's external-access broadcast. */

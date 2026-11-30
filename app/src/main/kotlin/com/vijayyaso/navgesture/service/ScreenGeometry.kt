@@ -1,4 +1,5 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-30
 //
 // This file is part of HyperGesture.
 //
@@ -61,4 +62,24 @@ internal data class ScreenGeometry(
 internal data class OverlayLayout(
     val sideLengthPercent: Int = 80,
     val bottomLengthPercent: Int = 90,
-)
+) {
+    /**
+     * Vertical `(topPx, heightPx)` for a side strip. When [imeBottomPx] is positive (soft keyboard
+     * visible), the strip stops above the keyboard so edge typing never misfires a gesture.
+     */
+    fun sideVerticalSpan(screenHeightPx: Int, imeBottomPx: Int, minHeightPx: Int = 0): Pair<Int, Int> {
+        val fullHeight = (screenHeightPx * sideLengthPercent / 100).coerceAtLeast(1)
+        val defaultTop = ((screenHeightPx - fullHeight) / 2).coerceAtLeast(0)
+        if (imeBottomPx <= 0) return defaultTop to fullHeight
+        val imeTop = (screenHeightPx - imeBottomPx).coerceAtLeast(0)
+        val defaultBottom = defaultTop + fullHeight
+        if (imeTop >= defaultBottom) return defaultTop to fullHeight
+        if (imeTop <= 1) return 0 to 1
+        val top = if (imeTop - defaultTop < minHeightPx) {
+            (imeTop - minHeightPx).coerceAtLeast(0)
+        } else {
+            defaultTop
+        }
+        return top to (imeTop - top).coerceAtLeast(1)
+    }
+}

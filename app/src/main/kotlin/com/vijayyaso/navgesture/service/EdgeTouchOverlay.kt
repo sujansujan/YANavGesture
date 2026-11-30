@@ -1,6 +1,6 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
 // Copyright (C) 2026  Victor Eduardo (@victoresidoro)
-// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-29
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-30
 //
 // This file is part of HyperGesture.
 //
@@ -35,7 +35,9 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
+import com.vijayyaso.navgesture.R
 import com.vijayyaso.navgesture.demo.DemoMiss
 import com.vijayyaso.navgesture.demo.DemoResult
 import com.vijayyaso.navgesture.diagnostics.ServiceLog
@@ -44,6 +46,7 @@ import com.vijayyaso.navgesture.gesture.GestureAction
 import com.vijayyaso.navgesture.gesture.GestureConfiguration
 import com.vijayyaso.navgesture.gesture.GestureTracker
 import com.vijayyaso.navgesture.gesture.HapticGate
+import com.vijayyaso.navgesture.gesture.HapticStyle
 import com.vijayyaso.navgesture.gesture.LandscapeConfirm
 import com.vijayyaso.navgesture.gesture.RejectionReason
 import com.vijayyaso.navgesture.gesture.ScreenEdge
@@ -86,12 +89,20 @@ internal class EdgeTouchOverlay(
 
     private var configuration = GestureConfiguration()
 
+    private var currentGeometry: ScreenGeometry? = null
+
     private val strips = mutableMapOf<ScreenEdge, View>()
 
     private val bubbles = mutableMapOf<ScreenEdge, FluidBubbleOverlay>()
 
-    // Preloaded bitmaps for OpenApp / AppShortcut slots so the bubble renders real app icons with 0 touch latency.
+    // Invisible 1px probe window that watches IME insets/layout so side strips avoid the keyboard.
+    private var imeProbe: View? = null
+
+    private var imeBottomPx = 0
+
+    // Preloaded bitmaps and labels for slots so the bubble renders icons/pills with 0 touch latency.
     private var actionIcons = ConcurrentHashMap<String, Bitmap>()
+    private var actionLabels = ConcurrentHashMap<String, String>()
 
     private var switcherPanel: SwitcherPanelOverlay? = null
     private var switcherController: EdgeSwitcherController? = null
@@ -122,6 +133,8 @@ internal class EdgeTouchOverlay(
     fun install(configuration: GestureConfiguration, geometry: ScreenGeometry) {
         remove()
         this.configuration = configuration
+        this.currentGeometry = geometry
+        this.imeBottomPx = 0
         val installed = InstalledStrips(configuration, geometry.landscape)
         confirmation.configure(configuration.landscapeConfirmEnabled, geometry.landscape)
         if (configuration.landscapeConfirmEnabled && geometry.landscape) {
@@ -160,8 +173,10 @@ internal class EdgeTouchOverlay(
         }
 
         val icons = ConcurrentHashMap<String, Bitmap>()
+        val labels = ConcurrentHashMap<String, String>()
         actionIcons = icons
-        preloadActionIcons(configuration, geometry.density, icons)
+        actionLabels = labels
+        preloadActionMetadata(configuration, geometry.density, icons, labels)
 
         for (edge in edges) {
             bubbles[edge] = FluidBubbleOverlay(
@@ -170,10 +185,17 @@ internal class EdgeTouchOverlay(
                 edge = edge,
                 geometry = geometry,
                 iconFor = { action -> icons[action.id] },
+                labelFor = { action -> labels[action.id] ?: fallbackActionLabel(action) },
+                bubbleColor = configuration.bubbleColor,
+                bubbleOpacity = configuration.bubbleOpacity,
+                showLabel = configuration.bubbleShowLabel,
             ).also {
                 it.install()
             }
             addStrip(edge, configuration, geometry)
+        }
+        if (configuration.keyboardAwareStrips && (ScreenEdge.LEFT in edges || ScreenEdge.RIGHT in edges)) {
+            installImeProbe(geometry)
         }
         StripPause.listen(::applyInteractivity)
         applyInteractivity()
@@ -184,6 +206,10 @@ internal class EdgeTouchOverlay(
     fun remove() {
         PracticeSession.setStrips(null)
         StripPause.listen(null)
+        imeProbe?.let { probe -> runCatching { windowManager.removeView(probe) } }
+        imeProbe = null
+        imeBottomPx = 0
+        currentGeometry = null
         switcherController?.cancel()
         switcherController = null
         switcherPanel?.remove()
@@ -196,6 +222,7 @@ internal class EdgeTouchOverlay(
         bubbles.values.forEach(FluidBubbleOverlay::remove)
         bubbles.clear()
         actionIcons = ConcurrentHashMap()
+        actionLabels = ConcurrentHashMap()
         handler.removeCallbacks(pillExpiry)
         handler.removeCallbacks(stuckCheck)
         pill?.remove()
@@ -228,6 +255,7 @@ internal class EdgeTouchOverlay(
                 screenWidthPx = geometry.widthPx.toFloat(),
             ),
             hapticsEnabled = configuration.hapticFeedbackEnabled,
+            hapticStyle = configuration.hapticStyle,
             bubble = bubbles[edge],
             controller = switcherController,
             dragListEnabled = configuration.edgeAppListEnabled,
@@ -258,18 +286,23 @@ internal class EdgeTouchOverlay(
     ): WindowManager.LayoutParams {
         val thicknessPx = (configuration.edgeWidthDp * geometry.density).toInt().coerceAtLeast(1)
 
+        val sideSpan = layout.sideVerticalSpan(
+            screenHeightPx = geometry.heightPx,
+            imeBottomPx = if (configuration.keyboardAwareStrips) imeBottomPx else 0,
+            minHeightPx = (MIN_KEYBOARD_STRIP_DP * geometry.density).toInt(),
+        )
         // Each strip is extended across its own edge's navigation-bar inset: the bar is
         // slippery, so a swipe starting on it lands on us only after leaving the bar.
         val (widthPx, heightPx, gravity) = when (edge) {
             ScreenEdge.LEFT -> Triple(
                 thicknessPx + geometry.navLeftPx,
-                (geometry.heightPx * layout.sideLengthPercent / 100).coerceAtLeast(1),
-                Gravity.START or Gravity.CENTER_VERTICAL,
+                sideSpan.second,
+                Gravity.START or Gravity.TOP,
             )
             ScreenEdge.RIGHT -> Triple(
                 thicknessPx + geometry.navRightPx,
-                (geometry.heightPx * layout.sideLengthPercent / 100).coerceAtLeast(1),
-                Gravity.END or Gravity.CENTER_VERTICAL,
+                sideSpan.second,
+                Gravity.END or Gravity.TOP,
             )
             ScreenEdge.BOTTOM -> Triple(
                 bottomSpan(configuration, geometry).let { (left, right) -> right - left }.coerceAtLeast(1),
@@ -290,7 +323,81 @@ internal class EdgeTouchOverlay(
             this.gravity = gravity
             // Without this the strip is pushed inside the inset it was just extended across.
             fitInsetsTypes = 0
-            if (edge == ScreenEdge.BOTTOM) x = bottomSpan(configuration, geometry).first
+            if (edge == ScreenEdge.BOTTOM) {
+                x = bottomSpan(configuration, geometry).first
+            } else {
+                y = sideSpan.first
+            }
+        }
+    }
+
+    /**
+     * Watches soft-keyboard visibility via WindowInsets + IME-fitted layout height without
+     * reading any window content or keystrokes.
+     */
+    private fun installImeProbe(geometry: ScreenGeometry) {
+        val thresholdPx = (IME_MIN_HEIGHT_DP * geometry.density).toInt()
+        val probe = View(context).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            setOnApplyWindowInsetsListener { v, insets ->
+                val imeInset = if (insets.isVisible(WindowInsets.Type.ime())) {
+                    insets.getInsets(WindowInsets.Type.ime()).bottom
+                } else {
+                    0
+                }
+                val layoutShrunk = if (v.bottom in 1 until geometry.heightPx) geometry.heightPx - v.bottom else 0
+                val detected = maxOf(imeInset, layoutShrunk)
+                onImeHeightChanged(if (detected >= thresholdPx) detected else 0)
+                insets
+            }
+            addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, _ ->
+                val layoutShrunk = if (bottom in 1 until geometry.heightPx) geometry.heightPx - bottom else 0
+                if (layoutShrunk >= thresholdPx) {
+                    onImeHeightChanged(layoutShrunk)
+                } else if (layoutShrunk == 0 && imeBottomPx > 0) {
+                    val rootIme = rootWindowInsets?.let {
+                        if (it.isVisible(WindowInsets.Type.ime())) it.getInsets(WindowInsets.Type.ime()).bottom else 0
+                    } ?: 0
+                    if (rootIme < thresholdPx) onImeHeightChanged(0)
+                }
+            }
+        }
+        val params = WindowManager.LayoutParams(
+            1,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.START or Gravity.TOP
+            fitInsetsTypes = WindowInsets.Type.ime()
+            @Suppress("DEPRECATION")
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            alpha = 0f
+        }
+        runCatching {
+            windowManager.addView(probe, params)
+            imeProbe = probe
+        }.onFailure { Log.w(TAG, "Could not attach IME probe", it) }
+    }
+
+    private fun onImeHeightChanged(newImeBottomPx: Int) {
+        if (imeBottomPx == newImeBottomPx) return
+        imeBottomPx = newImeBottomPx
+        val geometry = currentGeometry ?: return
+        val (topPx, heightPx) = layout.sideVerticalSpan(
+            screenHeightPx = geometry.heightPx,
+            imeBottomPx = if (configuration.keyboardAwareStrips) imeBottomPx else 0,
+            minHeightPx = (MIN_KEYBOARD_STRIP_DP * geometry.density).toInt(),
+        )
+        listOf(ScreenEdge.LEFT, ScreenEdge.RIGHT).forEach { edge ->
+            val view = strips[edge] ?: return@forEach
+            val params = view.layoutParams as? WindowManager.LayoutParams ?: return@forEach
+            if (params.y == topPx && params.height == heightPx) return@forEach
+            params.y = topPx
+            params.height = heightPx
+            runCatching { windowManager.updateViewLayout(view, params) }
         }
     }
 
@@ -527,6 +634,7 @@ internal class EdgeTouchOverlay(
         private val edge: ScreenEdge,
         private val tracker: GestureTracker,
         private val hapticsEnabled: Boolean,
+        private val hapticStyle: HapticStyle,
         private val bubble: FluidBubbleOverlay?,
         private val controller: EdgeSwitcherController?,
         private val dragListEnabled: Boolean,
@@ -792,19 +900,34 @@ internal class EdgeTouchOverlay(
         /** View haptics rather than the Vibrator API: no VIBRATE permission needed. */
         private fun tick() {
             if (!hapticsEnabled) return
-            performHapticFeedback(HapticFeedbackConstants.GESTURE_START)
+            val constant = when (hapticStyle) {
+                HapticStyle.LIGHT -> HapticFeedbackConstants.CLOCK_TICK
+                HapticStyle.DEFAULT -> HapticFeedbackConstants.GESTURE_START
+                HapticStyle.STRONG -> HapticFeedbackConstants.LONG_PRESS
+            }
+            performHapticFeedback(constant)
         }
 
         /** Lighter than a gesture, since nothing happened yet. */
         private fun confirmTick() {
             if (!hapticsEnabled) return
-            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            val constant = when (hapticStyle) {
+                HapticStyle.LIGHT -> HapticFeedbackConstants.CLOCK_TICK
+                HapticStyle.DEFAULT -> HapticFeedbackConstants.CLOCK_TICK
+                HapticStyle.STRONG -> HapticFeedbackConstants.GESTURE_START
+            }
+            performHapticFeedback(constant)
         }
 
         /** The system's long-press buzz, so the hold reads as having landed. */
         private fun longPressTick() {
             if (!hapticsEnabled) return
-            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            val constant = when (hapticStyle) {
+                HapticStyle.LIGHT -> HapticFeedbackConstants.KEYBOARD_TAP
+                HapticStyle.DEFAULT -> HapticFeedbackConstants.LONG_PRESS
+                HapticStyle.STRONG -> HapticFeedbackConstants.REJECT
+            }
+            performHapticFeedback(constant)
         }
 
         private companion object {
@@ -812,10 +935,11 @@ internal class EdgeTouchOverlay(
         }
     }
 
-    private fun preloadActionIcons(
+    private fun preloadActionMetadata(
         configuration: GestureConfiguration,
         density: Float,
-        target: ConcurrentHashMap<String, Bitmap>,
+        targetIcons: ConcurrentHashMap<String, Bitmap>,
+        targetLabels: ConcurrentHashMap<String, String>,
     ) {
         val actions = buildList {
             for (slot in SwipeSlots.ALL) {
@@ -825,13 +949,16 @@ internal class EdgeTouchOverlay(
             }
             add(configuration.leftCornerShortcut)
             add(configuration.rightCornerShortcut)
-        }.filter { it is SwipeAction.OpenApp || it is SwipeAction.AppShortcut }.distinct()
-        if (actions.isEmpty()) return
+        }.distinct()
+        val needsLookup = actions.filter {
+            it is SwipeAction.OpenApp || it is SwipeAction.AppShortcut || it is SwipeAction.AppActivity
+        }
+        if (needsLookup.isEmpty()) return
         val sizePx = (BUBBLE_ICON_DP * density).toInt().coerceAtLeast(1)
         Thread(
             {
                 val pm = context.packageManager
-                for (action in actions) {
+                for (action in needsLookup) {
                     val drawable: Drawable? = when (action) {
                         is SwipeAction.OpenApp -> runCatching { pm.getApplicationIcon(action.packageName) }.getOrNull()
                         is SwipeAction.AppShortcut -> runCatching {
@@ -839,14 +966,54 @@ internal class EdgeTouchOverlay(
                                 ?.let { ShortcutCatalog.icon(context, it) }
                                 ?: pm.getApplicationIcon(action.packageName)
                         }.getOrNull()
+                        is SwipeAction.AppActivity -> ActivityCatalog.icon(context, action.packageName, action.className)
                         else -> null
                     }
                     val bitmap = drawable?.let { renderIconBitmap(it, sizePx) }
-                    if (bitmap != null) target[action.id] = bitmap
+                    if (bitmap != null) targetIcons[action.id] = bitmap
+
+                    val label: String? = when (action) {
+                        is SwipeAction.OpenApp -> runCatching {
+                            pm.getApplicationLabel(pm.getApplicationInfo(action.packageName, 0)).toString()
+                        }.getOrNull()
+                        is SwipeAction.AppShortcut -> runCatching {
+                            ShortcutCatalog.find(context, action.packageName, action.shortcutId)?.label
+                                ?: pm.getApplicationLabel(pm.getApplicationInfo(action.packageName, 0)).toString()
+                        }.getOrNull()
+                        is SwipeAction.AppActivity -> ActivityCatalog.describe(
+                            context,
+                            action.packageName,
+                            action.className,
+                        )?.second ?: ActivityCatalog.compactClassName(action.packageName, action.className)
+                        else -> null
+                    }
+                    if (!label.isNullOrBlank()) targetLabels[action.id] = label
                 }
             },
             "NavGesture-bubble-icons",
         ).apply { isDaemon = true }.start()
+    }
+
+    private fun fallbackActionLabel(action: SwipeAction): String? = when (action) {
+        SwipeAction.None -> null
+        SwipeAction.Back -> context.getString(R.string.gesture_back_name)
+        SwipeAction.Home -> context.getString(R.string.corner_home)
+        SwipeAction.Recents -> context.getString(R.string.corner_recents)
+        SwipeAction.RecentsList -> context.getString(R.string.corner_recents_list)
+        SwipeAction.FavouritesList -> context.getString(R.string.corner_favourites_list)
+        SwipeAction.PreviousApp -> context.getString(R.string.corner_previous_app)
+        SwipeAction.Notifications -> context.getString(R.string.corner_notifications)
+        SwipeAction.QuickSettings -> context.getString(R.string.corner_quick_settings)
+        SwipeAction.Screenshot -> context.getString(R.string.corner_screenshot)
+        SwipeAction.LockScreen -> context.getString(R.string.corner_lock_screen)
+        SwipeAction.PowerMenu -> context.getString(R.string.corner_power_menu)
+        SwipeAction.SplitScreen -> context.getString(R.string.corner_split_screen)
+        SwipeAction.Torch -> context.getString(R.string.corner_torch)
+        SwipeAction.Assist -> context.getString(R.string.corner_assist)
+        is SwipeAction.TaskerTask -> action.taskName
+        is SwipeAction.OpenApp -> action.packageName.substringAfterLast('.')
+        is SwipeAction.AppShortcut -> action.shortcutId
+        is SwipeAction.AppActivity -> ActivityCatalog.compactClassName(action.packageName, action.className)
     }
 
     private fun renderIconBitmap(drawable: Drawable, sizePx: Int): Bitmap? = runCatching {
@@ -860,6 +1027,12 @@ internal class EdgeTouchOverlay(
     private companion object {
         const val TAG = "NavGesture"
         const val BUBBLE_ICON_DP = 24f
+
+        /** Ignore small bottom insets (nav bar); real soft keyboards are well above 100 dp. */
+        const val IME_MIN_HEIGHT_DP = 100f
+
+        /** Minimum side strip height kept above a very tall keyboard. */
+        const val MIN_KEYBOARD_STRIP_DP = 72f
 
         /**
          * Wait before a settling action runs: the strips' return to visible is an async

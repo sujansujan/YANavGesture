@@ -57,10 +57,19 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
         </intent>
+        <!-- Lets Assist action resolve the default assistant / search overlay on Android 11+. -->
+        <intent>
+            <action android:name="android.intent.action.ASSIST" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEARCH_LONG_PRESS" />
+        </intent>
         <!-- Tasker package visibility (Play Store, direct, and legacy variants) on Android 11+. -->
         <package android:name="net.dinglisch.android.taskerm" />
         <package android:name="net.dinglisch.android.tasker" />
         <package android:name="net.dinglisch.android.taskercupcake" />
+        <!-- Shizuku manager visibility for one-tap permission grants. -->
+        <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
     <!-- Nothing leaves the phone by backup: no cloud copy and no transfer to a new phone, so a

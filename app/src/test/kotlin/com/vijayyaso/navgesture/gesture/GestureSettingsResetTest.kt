@@ -1,4 +1,5 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-30
 //
 // This file is part of HyperGesture.
 //
@@ -45,6 +46,11 @@ class GestureSettingsResetTest {
         longSwipeDp = 200f,
         waitMs = 600L,
         hapticFeedbackEnabled = false,
+        hapticStyle = HapticStyle.STRONG,
+        bubbleColor = BubbleColor.PURPLE,
+        bubbleOpacity = 0.65f,
+        bubbleShowLabel = true,
+        keyboardAwareStrips = false,
         hideGestureBar = true,
         landscapeConfirmEnabled = false,
         circleToSearchEnabled = true,

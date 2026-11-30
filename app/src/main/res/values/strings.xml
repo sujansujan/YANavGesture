@@ -462,4 +462,54 @@
     <string name="switcher_loading">Loading apps…</string>
     <string name="switcher_no_recents">No recent apps. Allow usage access in NavGesture.</string>
     <string name="switcher_no_favourites">No favourite apps yet. Pick them in NavGesture.</string>
+
+    <!-- Assist & Custom activities. -->
+    <string name="corner_assist">Search / Assist</string>
+    <string name="corner_section_app_activities">App activities</string>
+    <string name="corner_app_activities_body">Launch any exported activity directly — useful for overlay search apps or hidden screens that have no shortcut.</string>
+    <string name="corner_app_activity_named">%1$s: %2$s</string>
+    <string name="corner_app_activity_missing">Activity no longer available</string>
+    <string name="corner_app_activities_empty">No launchable activities found.</string>
+
+    <!-- Keyboard-aware strips, haptic style & bubble appearance. -->
+    <string name="label_keyboard_aware">Avoid keyboard</string>
+    <string name="label_keyboard_aware_body">Shorten the left and right touch strips above the keyboard while typing so edge keys never misfire a gesture.</string>
+    <string name="label_haptic_style">Haptic strength</string>
+    <string name="haptic_style_light">Light</string>
+    <string name="haptic_style_default">Default</string>
+    <string name="haptic_style_strong">Strong</string>
+    <string name="section_bubble">Bubble appearance</string>
+    <string name="label_bubble_color">Bubble color</string>
+    <string name="bubble_color_black">Black</string>
+    <string name="bubble_color_dynamic">Dynamic</string>
+    <string name="bubble_color_blue">Blue</string>
+    <string name="bubble_color_purple">Purple</string>
+    <string name="bubble_color_teal">Teal</string>
+    <string name="bubble_color_white">White</string>
+    <string name="label_bubble_opacity">Bubble opacity</string>
+    <string name="label_bubble_opacity_body">Adjust how solid the edge bubble appears while swiping.</string>
+    <string name="label_bubble_show_label">Show action label</string>
+    <string name="label_bubble_show_label_body">Show a compact pill with the pending action name beside the bubble while gesturing.</string>
+
+    <!-- Shizuku one-tap permission grants. -->
+    <string name="section_shizuku">ADB permissions (Shizuku)</string>
+    <string name="shizuku_title">One-tap permission grant</string>
+    <string name="shizuku_status_all_granted">All 3 permissions granted (gesture bar, runtime shortcuts, usage stats).</string>
+    <string name="shizuku_status_missing">Granted %1$d of %2$d permissions. Use Shizuku to grant the remaining ones without a PC.</string>
+    <string name="action_grant_shizuku">Grant with Shizuku</string>
+    <string name="action_granting_shizuku">Granting…</string>
+    <string name="shizuku_granted">Permissions granted via Shizuku</string>
+    <string name="shizuku_not_running">Shizuku is not running. Start Shizuku first and try again.</string>
+    <string name="shizuku_denied">Shizuku permission was denied.</string>
+    <string name="shizuku_failed">Shizuku grant failed: %1$s</string>
+
+    <!-- Backup & restore. -->
+    <string name="section_backup">Backup &amp; restore</string>
+    <string name="backup_body">Export all edge mappings, touch-area sizes, bubble &amp; haptic settings, favourite apps, and bank apps to a JSON file, or restore a previous backup.</string>
+    <string name="action_export_backup">Export settings</string>
+    <string name="action_import_backup">Import settings</string>
+    <string name="backup_export_success">Settings exported</string>
+    <string name="backup_export_failed">Could not export settings</string>
+    <string name="backup_import_success">Settings restored</string>
+    <string name="backup_import_failed">Could not import backup: %1$s</string>
 </resources>

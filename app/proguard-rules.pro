@@ -18,6 +18,7 @@
 # Instantiated by the platform from manifest names, so they must survive shrinking.
 -keep class com.vijayyaso.navgesture.service.NavGestureAccessibilityService { *; }
 -keep class com.vijayyaso.navgesture.boot.BootCompletedReceiver { *; }
+-keep class com.vijayyaso.navgesture.shizuku.ShizukuGrantService { *; }
 
 -keep class * extends android.accessibilityservice.AccessibilityService { *; }
 

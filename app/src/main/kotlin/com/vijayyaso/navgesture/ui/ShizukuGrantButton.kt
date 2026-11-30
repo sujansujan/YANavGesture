@@ -28,6 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import com.vijayyaso.navgesture.BuildConfig
 import com.vijayyaso.navgesture.R
@@ -47,6 +48,10 @@ internal fun ShizukuGrantButton(
 ) {
     if (BuildConfig.IS_PLAY || permissions.isEmpty()) return
     val context = LocalContext.current
+    val resources = LocalResources.current
+    val grantedText = stringResource(R.string.shizuku_granted)
+    val notRunningText = stringResource(R.string.shizuku_not_running)
+    val deniedText = stringResource(R.string.shizuku_denied)
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
 
@@ -67,12 +72,12 @@ internal fun ShizukuGrantButton(
                 busy = false
                 when (result) {
                     ShizukuGrantResult.Granted -> {
-                        notify(context.getString(R.string.shizuku_granted))
+                        notify(grantedText)
                         onGranted()
                     }
-                    ShizukuGrantResult.NotRunning -> notify(context.getString(R.string.shizuku_not_running))
-                    ShizukuGrantResult.Denied -> notify(context.getString(R.string.shizuku_denied))
-                    is ShizukuGrantResult.Failed -> notify(context.getString(R.string.shizuku_failed, result.reason))
+                    ShizukuGrantResult.NotRunning -> notify(notRunningText)
+                    ShizukuGrantResult.Denied -> notify(deniedText)
+                    is ShizukuGrantResult.Failed -> notify(resources.getString(R.string.shizuku_failed, result.reason))
                 }
             }
         },

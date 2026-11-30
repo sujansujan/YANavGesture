@@ -55,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -417,6 +418,10 @@ private fun ShizukuPermissionsSection(model: AppModel) {
 @Composable
 private fun BackupRestoreSection(model: AppModel) {
     val context = LocalContext.current
+    val resources = LocalResources.current
+    val exportSuccessText = stringResource(R.string.backup_export_success)
+    val exportFailedText = stringResource(R.string.backup_export_failed)
+    val importSuccessText = stringResource(R.string.backup_import_success)
     val scope = rememberCoroutineScope()
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
@@ -436,9 +441,7 @@ private fun BackupRestoreSection(model: AppModel) {
                     } ?: error("could not open file")
                 }.isSuccess
             }
-            model.showMessage(
-                context.getString(if (ok) R.string.backup_export_success else R.string.backup_export_failed),
-            )
+            model.showMessage(if (ok) exportSuccessText else exportFailedText)
         }
     }
     val importLauncher = rememberLauncherForActivityResult(
@@ -460,10 +463,10 @@ private fun BackupRestoreSection(model: AppModel) {
                     PackageListStore.favourites(context).set(snapshot.favourites)
                     PackageListStore.bankApps(context).set(snapshot.bankApps)
                 }
-                model.showMessage(context.getString(R.string.backup_import_success))
+                model.showMessage(importSuccessText)
             }.onFailure { error ->
                 model.showMessage(
-                    context.getString(
+                    resources.getString(
                         R.string.backup_import_failed,
                         error.message ?: error.javaClass.simpleName,
                     ),

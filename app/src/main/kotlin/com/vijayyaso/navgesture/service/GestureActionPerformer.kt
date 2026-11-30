@@ -20,6 +20,8 @@
 package com.vijayyaso.navgesture.service
 
 import android.accessibilityservice.AccessibilityService
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.widget.Toast
 import com.vijayyaso.navgesture.R
@@ -27,6 +29,7 @@ import com.vijayyaso.navgesture.gesture.GestureAction
 import com.vijayyaso.navgesture.gesture.RecentApps
 import com.vijayyaso.navgesture.gesture.SwipeAction
 import com.vijayyaso.navgesture.navigation.NavigationIntegrationFactory
+import com.vijayyaso.navgesture.ui.hasUsageAccess
 
 /**
  * MIUI/HyperOS occasionally returns `false` from
@@ -52,6 +55,8 @@ class GestureActionPerformer(private val service: AccessibilityService) {
     // Set when the service goes away, so a shortcut still queued then starts nothing.
     @Volatile
     private var closed = false
+
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private val assistantTag: String? by lazy {
         NavigationIntegrationFactory.create(service).assistantAttributionTag
@@ -153,7 +158,18 @@ class GestureActionPerformer(private val service: AccessibilityService) {
                 // Both exits below run something real, so the practice gate is read once for both.
                 if (closed || PracticeSession.blocks("previous", SwipeAction.PreviousApp.id)) return@execute
                 if (previous == null) {
-                    Log.i(TAG, "PREVIOUS_APP none, opening Recents")
+                    if (!hasUsageAccess(service)) {
+                        lastFailure = "previous app: needs Usage access"
+                        Log.w(TAG, "PREVIOUS_APP missing usage access, opening Recents")
+                        mainHandler.post {
+                            runCatching {
+                                Toast.makeText(service, R.string.toast_previous_app_needs_usage, Toast.LENGTH_LONG)
+                                    .show()
+                            }
+                        }
+                    } else {
+                        Log.i(TAG, "PREVIOUS_APP none, opening Recents")
+                    }
                     global("Recents", AccessibilityService.GLOBAL_ACTION_RECENTS)
                     return@execute
                 }

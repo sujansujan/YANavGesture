@@ -292,6 +292,7 @@
     <string name="label_circle_to_search_assistant">Needs Google as the default digital assistant app.</string>
     <string name="action_open_assistant_settings">Assistant settings</string>
     <string name="toast_circle_to_search_failed">Circle to Search did not start. Check that Google is the default digital assistant app.</string>
+    <string name="toast_previous_app_needs_usage">Previous app needs Usage access. Grant it in YANavGesture.</string>
 
     <!-- Gesture settings. -->
     <string name="section_gestures">Gesture settings</string>

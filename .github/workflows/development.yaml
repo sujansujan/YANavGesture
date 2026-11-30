@@ -31,7 +31,7 @@ on:
   workflow_dispatch:
 
 env:
-  DEV_DOCKER_ARGS: -v ${HOME:?}/ci-cache/gradle:/cache/gradle -e GRADLE_USER_HOME=/cache/gradle
+  DEV_DOCKER_ARGS: -v ${HOME:?}/ci-cache/gradle:/cache/gradle -e GRADLE_USER_HOME=/cache/gradle -e KEYSTORE_PASSWORD
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -65,8 +65,21 @@ jobs:
         run: mkdir -p ~/ci-cache/gradle
       - name: Lint shell scripts
         run: $DEV_RUN -c 'shellcheck -o all -x e2e/*.sh scripts/*.sh scripts/hooks/*'
+      - name: Restore signing keystore
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "${ANDROID_KEYSTORE_B64}" ] && [ -n "${KEYSTORE_PASSWORD}" ]; then
+            printf '%s' "${ANDROID_KEYSTORE_B64}" | base64 --decode >android.keystore
+          fi
       - name: Android lint, unit tests, coverage and debug APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: $DEV_RUN -c 'gradle --no-daemon lint test jacocoTestReport assembleGithubDebug assemblePlayDebug'
+      - name: Clean up signing keystore
+        if: always()
+        run: rm -f android.keystore
       - name: Run actions/upload-artifact
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

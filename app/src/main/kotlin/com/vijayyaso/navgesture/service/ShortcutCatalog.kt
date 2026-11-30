@@ -1,4 +1,5 @@
 // Copyright (C) 2026  Vijayyaso
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-30
 //
 // This file is part of HyperGesture.
 //
@@ -83,14 +84,26 @@ object ShortcutCatalog {
 
     fun launch(context: Context, shortcut: ShortcutEntry): Boolean = runCatching {
         // A fresh copy, so the stored intents keep their flags for the next launch.
-        val intents = shortcut.intents.map { Intent(it) }.toTypedArray()
-        context.startActivities(intents)
+        // Drop TASK_ON_HOME (added by Android's shortcut service for home-screen launchers) so
+        // shortcuts launched from an edge gesture stay above the currently running app.
+        val intents = shortcut.intents.map { source ->
+            Intent(source).apply { flags = stripHomeTaskFlag(flags) }
+        }.toTypedArray()
+        if (intents.size == 1) {
+            context.startActivity(intents[0])
+        } else {
+            context.startActivities(intents)
+        }
     }.onFailure { throwable ->
         lastFailure = "${shortcut.id}: ${throwable.javaClass.name}"
         Log.w(TAG, "starting shortcut ${shortcut.packageName}/${shortcut.id} threw", throwable)
     }.onSuccess {
         lastFailure = null
     }.isSuccess
+
+    /** Clears [Intent.FLAG_ACTIVITY_TASK_ON_HOME] while keeping all other intent flags intact. */
+    internal fun stripHomeTaskFlag(flags: Int): Int =
+        flags and Intent.FLAG_ACTIVITY_TASK_ON_HOME.inv()
 
     /** The shortcut's own icon, for the picker; null when it has none. */
     fun icon(context: Context, shortcut: ShortcutEntry): Drawable? {

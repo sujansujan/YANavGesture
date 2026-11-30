@@ -1,4 +1,5 @@
 // Copyright (C) 2026  Vijayyaso
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-30
 //
 // This file is part of HyperGesture.
 //
@@ -106,10 +107,10 @@ object StaticShortcuts {
                 // A target class with no package names nothing; Android aims it at the app.
                 if (intent.component == null) intent.setPackage(packageName)
             }
-            // The same flags Android gives the first intent of every fixed shortcut.
+            // Start in a fresh task without TASK_ON_HOME so shortcuts (including translucent
+            // overlays) appear above the running app instead of pulling the Home screen behind.
             intents[0].addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or
-                    Intent.FLAG_ACTIVITY_TASK_ON_HOME,
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK,
             )
             return ShortcutEntry(packageName, id, label, iconRes, intents.toList())
         }

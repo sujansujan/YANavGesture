@@ -1,223 +1,116 @@
 <div align="center">
 
-<img src="docs/play-store/graphics/feature-graphic.png" alt="YANavGesture: Back, Home, Recents, and directional edge gestures from the screen edges" width="720">
+# YANavGesture
 
-### YANavGesture — a fork of [NavGesture](https://github.com/vijayyaso/NavGesture) with left & right edge swipe-up, swipe-down, and hold gestures.
+### Edge navigation gestures for Android 11+ — with vertical edge swipes, Tasker, Assist, custom activity launches, Shizuku grants, and bubble/haptic customization.
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-16a34a)](LICENSE)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B-3ddc84?logo=android&logoColor=white)
 ![No root](https://img.shields.io/badge/root-not%20needed-0f172a)
 ![Kotlin + Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7f52ff?logo=kotlin&logoColor=white)
 
-> **Upstream attribution (GPL-3.0-or-later):** YANavGesture (`com.sujansujan.yanavgesture`) is a modified version of **[NavGesture](https://github.com/vijayyaso/NavGesture)** by Vijayyaso (forked from v1.4.0, commit `a2db93d`, modified on 2026-11-29), which in turn is a modified version of **[HyperGesture](https://github.com/h3nc4/HyperGesture)** by Henrique Almeida.
-
 </div>
+
+> **Modification & License Notice (GPL-3.0-or-later §5):**
+> **YANavGesture** (`com.sujansujan.yanavgesture`) is a modified version of **NavGesture** (Copyright © 2026 Vijayyaso, v1.4.0 / commit `a2db93d`, GPL-3.0-or-later), which is itself a modified version of **HyperGesture** (Copyright © 2026 Henrique Almeida, GPL-3.0-or-later).
+> Modified by **Sujan** on **2026-11-29 – 2026-11-30**. Licensed as a whole under **GNU General Public License v3.0 or later** ([LICENSE](LICENSE)).
 
 ---
 
-## What YANavGesture adds over NavGesture
+## Why YANavGesture
 
-In addition to every feature from [NavGesture](https://github.com/vijayyaso/NavGesture), YANavGesture adds UbikiTouch-inspired vertical edge gestures on both the **left** and **right** screen edges (whole edge, or independently per **Top half** and **Bottom half** when split):
+HyperOS ties its built-in gesture navigation to the stock launcher — switching to a third-party launcher like Nova, Niagara, or Lawnchair drops you back to three navigation buttons.
 
-- **Swipe up** (straight up along the edge or diagonally up-inward)
-- **Swipe up and hold** (swipe up, then hold still until the haptic buzz)
-- **Swipe down** (straight down along the edge or diagonally down-inward)
-- **Swipe down and hold** (swipe down, then hold still until the haptic buzz)
-
-All new slots default to **Nothing**, so default navigation stays identical to NavGesture until you assign actions under **Gesture settings › Left edge / Right edge**. YANavGesture also uses its own package ID (`com.sujansujan.yanavgesture`) so it can be installed alongside the original NavGesture (`com.vijayyaso.navgesture`).
-
-<p align="center">
-  <img src="docs/screenshots/gestures.gif" alt="Animation: the Back drop from the side, the app row from the bottom, then the Home drop going Home" width="300">
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/home-drop.png" alt="Swipe up from the bottom: a black drop with the Home icon rises from the edge" width="300">
-</p>
-
-<p align="center"><sub>Left: Back drop, app row, then Home. The blue line is the finger's path. Right: the Home drop rising from the bottom edge. Recorded on the Android 16 emulator, which keeps its button bar on screen.</sub></p>
-
-<p align="center">
-  <img src="docs/screenshots/home.png" alt="Home screen: gestures are on, with feature cards" width="180">
-  &nbsp;
-  <img src="docs/screenshots/app-list.png" alt="Swipe up and drag sideways: a row of recent apps above the bottom edge" width="180">
-  &nbsp;
-  <img src="docs/screenshots/back-drop.png" alt="Swipe in from the side: a black drop with the Back arrow follows the finger" width="180">
-  &nbsp;
-  <img src="docs/screenshots/home-dark.png" alt="Home screen in dark mode" width="180">
-</p>
-
-## Why NavGesture
-
-HyperOS ties its gesture navigation to the stock launcher. Switch to Nova, Niagara or Lawnchair and the phone drops you back to three buttons.
-
-NavGesture brings the gestures back with one app. It works on any phone with Android 11 or newer, and installs as its own app (`com.vijayyaso.navgesture`).
+**YANavGesture** restores smooth, full-featured edge gesture navigation on any Android 11+ device, with its own package ID (`com.sujansujan.yanavgesture`) and app icon.
 
 ## Features
 
-<table>
-<tr>
-<td width="50%" valign="top">
+### Directional Edge & Hold Gestures
+Configure every edge independently under **Gesture settings → Left edge / Right edge / Bottom edge** — or split either side into **Top half** and **Bottom half** for double the slots:
+- **Swipe in** (short), **Swipe far in** (long), and **Swipe in and wait**
+- **Swipe up** and **Swipe up and hold** (straight up along the edge or diagonally up-inward)
+- **Swipe down** and **Swipe down and hold** (straight down along the edge or diagonally down-inward)
+- **Bottom edge** swipe up, swipe up and pause (POCO-style Recents detection), corner shortcuts, macOS-style **Recent / Favourite app row**, and optional **Circle to Search**
 
-### ⏸️ Recents waits for a real pause
-Modelled on the stock POCO launcher (6.01.05). A pause only counts past POCO's own line, about a tenth of the screen up. It is detected the way POCO does it: a smoothed follow point catching up with the finger, not a timer. The pause only *arms* Recents, with a tick. Letting go decides, and a quick flick up is still Home.
+### Rich Actions & Automation
+- **Phone actions:** Back, Home, Recents, Previous app, Notifications, Quick Settings, Screenshot, Lock screen, Power menu, Split screen, Torch, **Search / Assist (`ACTION_ASSIST`)**
+- **Tasker integration:** Browse and trigger your named Tasker tasks directly from any edge or corner gesture
+- **App shortcuts:** Static and runtime shortcuts launched cleanly *above* the currently running app (without pulling the Home screen behind translucent overlays)
+- **Custom Activity picker:** Launch any exported activity of any installed app directly — ideal for overlay search apps and hidden settings screens
+- **Open any app** & **Recent / Favourite app lists** (drag, tap, or both)
 
-</td>
-<td width="50%" valign="top">
+### Smart Ergonomics & Visual Feedback
+- **Avoid keyboard:** Automatically shortens the left and right touch strips above the soft keyboard while typing using `TYPE_INPUT_METHOD` window bounds (without reading any text or keystrokes)
+- **Per-action fluid bubble:** Distinct vector icons for every action plus preloaded circular app/shortcut/activity icons
+- **Bubble appearance:** Choose **Black**, **Dynamic (Material You)**, **Blue**, **Purple**, **Teal**, or **White** fill, adjust opacity (`30%–100%`), and optionally show a compact **action label pill** beside the bubble while gesturing
+- **Haptic strength:** Switch between **Light**, **Default**, and **Strong** haptic feedback with live tap preview
+- **Landscape confirmation:** Requires a second bottom swipe in landscape games/videos so accidental swipes don't exit
 
-### 💧 A black drop rises from the edge
-A round head joined to the edge by a gooey metaball neck (adapted from Ramotion's MIT-licensed fluid slider), moved by Fluid Navigation Gestures' springs. From the bottom it carries a Home icon. From the sides it carries the Back arrow. It never touches the app underneath. With "Remove animations" on, the drop does not spring or wobble.
+### Setup, Permissions & Portability
+- **One-tap Shizuku permission grant:** Grant `WRITE_SECURE_SETTINGS`, `DUMP`, and `PACKAGE_USAGE_STATS` directly in-app via Shizuku (with ADB copy-paste fallback)
+- **Backup & Restore (JSON):** Export and import all gesture mappings, split-edge settings, touch-area sizes, bubble & haptic preferences, favourite apps, and bank apps to a portable JSON file
+- **Bank pause (GitHub build):** Automatically restores the system navigation bar and steps aside while chosen banking/payment apps are open, then resumes gestures when you leave
+- **Interactive practice:** Built-in drawn demo and live on-edge practice mode
 
-</td>
-</tr>
-<tr>
-<td valign="top">
+---
 
-### 🔀 A macOS-style app row
-Swipe up from the bottom and drag sideways. A row of app icons appears just above the edge: recent apps when you drag right, your favourites when you drag left. Each drag step (72 dp by default) moves one icon, and the row loops at both ends. Lift to open, or swipe down to close.
+## Gesture Reference
 
-</td>
-<td valign="top">
-
-### 👆 Tap to pick, if a long swipe is hard
-Set the list style to *Tap* and the list stays open after you lift your finger. Touch an app to open it, or touch anywhere else to close. *Both* does either: slide to pick, or lift without sliding and touch.
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### ↗️ Corner shortcuts
-Swipe up and inward from a bottom corner, at a slant. That corner runs its shortcut: the app list, notifications, quick settings, a screenshot, lock screen, the power menu, split screen, or any app you pick. A corner without a shortcut keeps working as before.
-
-</td>
-<td valign="top">
-
-### 🏦 Bank apps keep working
-Many bank and payment apps refuse to open while an Accessibility app is on. Pick them on the Bank apps screen. When one opens, NavGesture gives your phone its own bar back and steps aside. A few seconds after you leave, gestures come back by themselves. Needs the same one-time computer permission as "hide the gesture bar", and usage access.
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### 🎛️ Pick what every swipe does
-Each side edge has three swipes: a short swipe, a long swipe past a second line, and a swipe and wait (hold still until a tick). Give each one an action: Back, Home, Recents, Previous app, Torch, a screenshot, any app, and more. Split an edge into top and bottom halves for twice the slots. The bottom swipes can be changed too. With nothing changed, the app works exactly as before.
-
-</td>
-<td valign="top">
-
-### 🎓 Try the swipes before you set anything up
-The first time you open the app, a phone drawn on the screen lets you practise all seven gestures, with no permission needed. Nothing real runs. Open it again any time from *Try the gestures* on Home.
-
-</td>
-</tr>
-<tr>
-<td colspan="2" valign="top">
-
-### 🎯 Practise on the real edges
-Once the gestures are on, *Try the gestures* (or *Practise now* in setup) lets you practise each swipe on your screen's own edges, with your own settings. Each swipe shows what it would do, and nothing runs until you close the page.
-
-</td>
-</tr>
-</table>
-
-## Learn the gestures
-
-The built-in practice demo walks through every gesture on a drawn phone, before you grant any permission.
-
-<p align="center">
-  <img src="docs/screenshots/demo-back.png" alt="Practice step 1: Back" width="180">
-  &nbsp;
-  <img src="docs/screenshots/demo-recents.png" alt="Practice step 3: Recent apps" width="180">
-  &nbsp;
-  <img src="docs/screenshots/demo-app-list.png" alt="Practice step 4: App list" width="180">
-  &nbsp;
-  <img src="docs/screenshots/demo-corner.png" alt="Practice step 5: Corner shortcut" width="180">
-</p>
-
-| Gesture | Does |
+| Gesture | Default |
 | --- | --- |
 | Swipe in from the left or right edge | Back |
+| Swipe far in / Swipe in and wait | Configurable (Nothing by default) |
+| Swipe up / Swipe up and hold (left or right edge) | Configurable (Nothing by default) |
+| Swipe down / Swipe down and hold (left or right edge) | Configurable (Nothing by default) |
 | Swipe up from the bottom edge | Home |
-| Swipe up from the bottom, pause, then let go | Recent apps |
-| Swipe up from the bottom, then drag right | App list: recent apps, one per drag step, loops at both ends |
-| Swipe up from the bottom, then drag left | App list: your favourites, one per drag step, loops at both ends |
-| Swipe down while the app list is open | Closes the list; nothing opens |
-| Swipe up and inward from a bottom corner | That corner's shortcut, once you pick one |
-| Swipe in from a side edge, past the long line | Long swipe: the action you pick, nothing by default |
-| Swipe in from a side edge, then hold still until the tick | Swipe and wait: the action you pick, nothing by default |
-| Swipe up from the left or right edge (straight or diagonally) | Swipe up: the action you pick, nothing by default |
-| Swipe up from the left or right edge, then hold still until the buzz | Swipe up and hold: the action you pick, nothing by default |
-| Swipe down from the left or right edge (straight or diagonally) | Swipe down: the action you pick, nothing by default |
-| Swipe down from the left or right edge, then hold still until the buzz | Swipe down and hold: the action you pick, nothing by default |
-| Touch and hold the middle of the bottom edge | Circle to Search, once it is on |
+| Swipe up from the bottom, pause, then release | Recent apps |
+| Swipe up from the bottom, then drag right / left | Recent apps / Favourite apps row |
+| Swipe up and inward from bottom-left / bottom-right corner | Configurable corner shortcuts |
+| Touch and hold the middle of the bottom edge | Circle to Search (when enabled) |
 
-In landscape the first bottom swipe only shows a pill, and a second one within 2 seconds goes Home, as HyperOS does in games. Recents, corner shortcuts and the app list wait for a second swipe there too. The *Confirm in landscape* switch turns this off.
-
-## Make it yours
-
-Every distance and delay is adjustable. Pick the action for every swipe and each corner, and choose which bank apps get the pause.
-
-<p align="center">
-  <img src="docs/screenshots/gesture-settings.png" alt="Gesture settings: touch area, edges and corner shortcuts" width="220">
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/bank-apps.png" alt="Bank apps: pick the apps that get the bank pause" width="220">
-</p>
+---
 
 ## Install
 
-1. Install `navgesture.apk` from [the latest release](https://github.com/vijayyaso/NavGesture/releases/latest).
-2. Allow restricted settings under Settings › Apps › NavGesture › ⋮ › **Allow restricted settings**.
-3. Turn it on under Settings › Accessibility › **NavGesture**, then open the app. Its setup checklist covers the rest.
+1. Download the APK from [GitHub Actions](https://github.com/sujansujan/YANavGesture/actions) or [Releases](https://github.com/sujansujan/YANavGesture/releases) (or build from source).
+2. On Android 13+, allow restricted settings under **Settings → Apps → YANavGesture → ⋮ → Allow restricted settings**.
+3. Enable **YANavGesture** under **Settings → Accessibility**, then open the app and follow the built-in setup checklist.
+4. *(Optional)* Use **Gesture settings → ADB permissions (Shizuku)** to grant gesture-bar hiding and runtime-shortcut permissions in one tap.
 
-> [!TIP]
-> If Play Protect blocks the install, allow restricted settings as in step 2. If the gestures stop, the app's **Troubleshooting** screen has the fixes.
-
-### Two builds, one codebase
-
-| | GitHub release | Google Play (once published) |
-| :- | :- | :- |
-| Updates | Optional update check against GitHub, off until you turn it on | Through Play |
-| Internet permission | Only for that update check | None |
+---
 
 ## Privacy
 
-> [!IMPORTANT]
-> No ads. No analytics. No account. It never reads the screen or what you type.
+- **No ads, no analytics, no accounts.**
+- **Never reads screen text or keystrokes.** The accessibility service reads touch coordinates inside thin edge strips (and, when *Avoid keyboard* is on, only the keyboard window's screen bounding box — never view content or typed text).
+- **Offline by default.** Network access is used only if you enable the opt-in GitHub update check.
 
-- **Edges only.** The accessibility service watches thin strips along the screen edges and turns a swipe into Back, Home, Recents or an app list.
-- **No window content.** Its configuration withholds window content.
-- **No events, unless you ask.** It takes no accessibility events unless you pick bank apps for bank pause. Then it is told only when one of them opens.
-- **Offline by default.** The app goes online only for an update check that stays off until you turn it on. Then it asks GitHub for the latest release.
+---
 
-The full [privacy policy](docs/privacy-policy.md) covers both builds.
+## Built With
 
-## What it can't do
+- **Kotlin** and **Jetpack Compose** (Material 3)
+- `AccessibilityService` + `TYPE_ACCESSIBILITY_OVERLAY` edge strips (no `SYSTEM_ALERT_WINDOW` permission required)
+- **Jetpack DataStore** for settings persistence + pure-Kotlin JSON backup/restore
+- **Shizuku API** (`dev.rikka.shizuku`) for optional one-tap privileged permission grants
+- **CI:** Android Lint, JUnit unit tests, JaCoCo coverage, ShellCheck, and APK signing verification via GitHub Actions
 
-It can't switch on HyperOS's own gesture navigation, since only the system is allowed to do that. It can open the navigation settings so you can hide the three-button bar. [docs/hyperos-navigation.md](docs/hyperos-navigation.md) has the details.
+---
 
-## Built with
+## License & Upstream Attribution
 
-- **Kotlin** and **Jetpack Compose** with Material 3
-- An `AccessibilityService` plus `TYPE_ACCESSIBILITY_OVERLAY` edge strips, so no "draw over other apps" permission
-- **DataStore** for settings, no database
-- **Tests:** JUnit over a device-free gesture recognizer, Android lint, shellcheck, SonarQube, and an emulator-driven gesture suite
+**YANavGesture** is free software licensed under the **GNU General Public License v3.0 or later** (**GPL-3.0-or-later**). See [LICENSE](LICENSE) for the full license text.
 
-[docs/development.md](docs/development.md) covers building, testing and releasing.
+### Copyright & Modification Notices (GPL-3.0 §5)
+- **Copyright © 2026 Henrique Almeida** and the HyperGesture contributors — original **HyperGesture** gesture service (`GPL-3.0-or-later`).
+- **Copyright © 2026 Vijayyaso** and the NavGesture contributors — **NavGesture** (`GPL-3.0-or-later`, modified from HyperGesture commit `0ee6831` on 2026-10-23): Recents detection, fluid metaball drop, edge app list, configurable swipe slots, app shortcuts, bank pause, and practice demo.
+- **Copyright © 2026 Victor Eduardo** — Circle to Search, Control Center tile, edge-to-edge UI, and wrapping labels (`GPL-3.0-or-later`).
+- **Modified © 2026 Sujan** — **YANavGesture** (`com.sujansujan.yanavgesture`, modified from NavGesture v1.4.0 / commit `a2db93d` on **2026-11-29 – 2026-11-30**): vertical edge swipe & hold gestures, Tasker integration, Search/Assist action, custom activity picker, per-action bubble icons & appearance tweaks, haptic strength presets, keyboard-aware strips, Shizuku one-tap grants, JSON backup/restore, and custom app branding/icon.
 
-## Contributors & Attribution
+### Third-Party Components & Inspiration
+- **Ramotion Fluid Slider** & **Fluid Navigation Gestures** (MIT License): fluid drop metaball geometry and spring motion feel.
+- **Shizuku API** by RikkaApps (Apache License 2.0): optional one-tap permission grants via `Shizuku.bindUserService`.
+- **MiCTS** & **CTSLauncher**: Circle to Search launch mechanism.
+- **UbikiTouch**: inspiration for left/right edge vertical swipe and hold gestures.
 
-- **[NavGesture](https://github.com/vijayyaso/NavGesture)** by Vijayyaso (GPL-3.0-or-later): Recents, the fluid drop, the edge app list, configurable swipe actions, practice demo, and packaging. YANavGesture is forked directly from NavGesture v1.4.0 (commit `a2db93d`).
-- **[HyperGesture](https://github.com/h3nc4/HyperGesture)** by Henrique Almeida ([@h3nc4](https://github.com/h3nc4)) (GPL-3.0-or-later): the base of the gesture service.
-- Victor Eduardo ([@victoresidoro](https://github.com/victoresidoro)): Circle to Search, the Control Center tile, edge to edge and wrapping labels.
-- [MiCTS](https://github.com/parallelcc/MiCTS) and [CTSLauncher](https://github.com/chenxiaolong/CTSLauncher): how Circle to Search is started.
-- Ramotion's MIT-licensed fluid slider and Fluid Navigation Gestures: fluid drop metaball shape and spring feel.
-- Sujan ([@sujansujan](https://github.com/sujansujan)): YANavGesture fork (left/right edge swipe up, swipe down, and hold gestures).
-
-## License
-
-GPL-3.0-or-later, see [LICENSE](LICENSE).
-
-- Copyright (C) 2026 Henrique Almeida and the HyperGesture contributors.
-- Copyright (C) 2026 Vijayyaso and the NavGesture contributors ([NavGesture](https://github.com/vijayyaso/NavGesture), forked from [HyperGesture](https://github.com/h3nc4/HyperGesture) commit `0ee6831` on 2026-10-23).
-- Modified (C) 2026 Sujan ([YANavGesture](https://github.com/sujansujan/YANavGesture), forked from [NavGesture](https://github.com/vijayyaso/NavGesture) commit `a2db93d` / v1.4.0 and modified on 2026-11-29).
-
-This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+This program is distributed in the hope that it will be useful, but **WITHOUT ANY WARRANTY**; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.

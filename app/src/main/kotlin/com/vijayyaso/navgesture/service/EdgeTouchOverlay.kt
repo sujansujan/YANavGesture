@@ -35,7 +35,6 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
-import android.view.WindowInsets
 import android.view.WindowManager
 import com.vijayyaso.navgesture.R
 import com.vijayyaso.navgesture.demo.DemoMiss
@@ -94,9 +93,6 @@ internal class EdgeTouchOverlay(
     private val strips = mutableMapOf<ScreenEdge, View>()
 
     private val bubbles = mutableMapOf<ScreenEdge, FluidBubbleOverlay>()
-
-    // Invisible 1px probe window that watches IME insets/layout so side strips avoid the keyboard.
-    private var imeProbe: View? = null
 
     private var imeBottomPx = 0
 
@@ -194,9 +190,6 @@ internal class EdgeTouchOverlay(
             }
             addStrip(edge, configuration, geometry)
         }
-        if (configuration.keyboardAwareStrips && (ScreenEdge.LEFT in edges || ScreenEdge.RIGHT in edges)) {
-            installImeProbe(geometry)
-        }
         StripPause.listen(::applyInteractivity)
         applyInteractivity()
         // The exact settings these strips were built with, for the live practice page's steps.
@@ -206,8 +199,6 @@ internal class EdgeTouchOverlay(
     fun remove() {
         PracticeSession.setStrips(null)
         StripPause.listen(null)
-        imeProbe?.let { probe -> runCatching { windowManager.removeView(probe) } }
-        imeProbe = null
         imeBottomPx = 0
         currentGeometry = null
         switcherController?.cancel()
@@ -331,60 +322,11 @@ internal class EdgeTouchOverlay(
         }
     }
 
-    /**
-     * Watches soft-keyboard visibility via WindowInsets + IME-fitted layout height without
-     * reading any window content or keystrokes.
-     */
-    private fun installImeProbe(geometry: ScreenGeometry) {
-        val thresholdPx = (IME_MIN_HEIGHT_DP * geometry.density).toInt()
-        val probe = View(context).apply {
-            setBackgroundColor(Color.TRANSPARENT)
-            setOnApplyWindowInsetsListener { v, insets ->
-                val imeInset = if (insets.isVisible(WindowInsets.Type.ime())) {
-                    insets.getInsets(WindowInsets.Type.ime()).bottom
-                } else {
-                    0
-                }
-                val layoutShrunk = if (v.bottom in 1 until geometry.heightPx) geometry.heightPx - v.bottom else 0
-                val detected = maxOf(imeInset, layoutShrunk)
-                onImeHeightChanged(if (detected >= thresholdPx) detected else 0)
-                insets
-            }
-            addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, _ ->
-                val layoutShrunk = if (bottom in 1 until geometry.heightPx) geometry.heightPx - bottom else 0
-                if (layoutShrunk >= thresholdPx) {
-                    onImeHeightChanged(layoutShrunk)
-                } else if (layoutShrunk == 0 && imeBottomPx > 0) {
-                    val rootIme = rootWindowInsets?.let {
-                        if (it.isVisible(WindowInsets.Type.ime())) it.getInsets(WindowInsets.Type.ime()).bottom else 0
-                    } ?: 0
-                    if (rootIme < thresholdPx) onImeHeightChanged(0)
-                }
-            }
-        }
-        val params = WindowManager.LayoutParams(
-            1,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.START or Gravity.TOP
-            fitInsetsTypes = WindowInsets.Type.ime()
-            @Suppress("DEPRECATION")
-            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-            alpha = 0f
-        }
-        runCatching {
-            windowManager.addView(probe, params)
-            imeProbe = probe
-        }.onFailure { Log.w(TAG, "Could not attach IME probe", it) }
-    }
-
-    private fun onImeHeightChanged(newImeBottomPx: Int) {
-        if (imeBottomPx == newImeBottomPx) return
-        imeBottomPx = newImeBottomPx
+    /** Adjusts the left and right touch strips so they stop cleanly above the soft keyboard. */
+    fun updateImeHeight(newImeBottomPx: Int) {
+        val clamped = newImeBottomPx.coerceAtLeast(0)
+        if (imeBottomPx == clamped) return
+        imeBottomPx = clamped
         val geometry = currentGeometry ?: return
         val (topPx, heightPx) = layout.sideVerticalSpan(
             screenHeightPx = geometry.heightPx,
@@ -1027,9 +969,6 @@ internal class EdgeTouchOverlay(
     private companion object {
         const val TAG = "NavGesture"
         const val BUBBLE_ICON_DP = 24f
-
-        /** Ignore small bottom insets (nav bar); real soft keyboards are well above 100 dp. */
-        const val IME_MIN_HEIGHT_DP = 100f
 
         /** Minimum side strip height kept above a very tall keyboard. */
         const val MIN_KEYBOARD_STRIP_DP = 72f

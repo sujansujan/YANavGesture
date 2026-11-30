@@ -1,5 +1,6 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
 // Copyright (C) 2026  Victor Eduardo (@victoresidoro)
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-11-30
 //
 // This file is part of HyperGesture.
 //
@@ -22,11 +23,13 @@
 package com.vijayyaso.navgesture.service
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Path
+import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
@@ -35,6 +38,7 @@ import android.view.Display
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 import com.vijayyaso.navgesture.BuildConfig
 import com.vijayyaso.navgesture.bankpause.BankPause
 import com.vijayyaso.navgesture.diagnostics.DiagnosticsCollector
@@ -173,12 +177,13 @@ class NavGestureAccessibilityService : AccessibilityService(), TouchReplayer {
         scope.launch {
             PackageListStore.bankApps(applicationContext).packages.collect {
                 bankApps = it.toSet()
-                listenToBankApps()
+                updateEventFilter()
             }
         }
         scope.launch {
             settings.configuration.distinctUntilChanged().collect { updated ->
                 configuration = updated
+                updateEventFilter()
                 installOverlay()
                 gestureBar?.apply(updated.hideGestureBar)
             }
@@ -219,23 +224,69 @@ class NavGestureAccessibilityService : AccessibilityService(), TouchReplayer {
     }
 
     /**
-     * The XML config requests no events. Only with bank apps picked does [listenToBankApps]
-     * ask for window changes, and only from those apps, to start a bank pause.
+     * Watches window changes only when needed: bank pause watches selected bank apps, and Avoid
+     * keyboard watches interactive window bounds for [AccessibilityWindowInfo.TYPE_INPUT_METHOD]
+     * (never reading window content, view trees, text, or keystrokes).
      */
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        val packageName = event.packageName?.toString() ?: return
-        if (packageName in bankApps) pauseFor(packageName)
+        val type = event?.eventType ?: return
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val packageName = event.packageName?.toString()
+            if (packageName != null && packageName in bankApps) pauseFor(packageName)
+        }
+        if (configuration.keyboardAwareStrips &&
+            (type == AccessibilityEvent.TYPE_WINDOWS_CHANGED || type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+        ) {
+            syncKeyboardBounds()
+        }
     }
 
     /** Changes the current service info, so canPerformGestures and the rest stay as declared. */
-    private fun listenToBankApps() {
+    private fun updateEventFilter() {
         val info = serviceInfo ?: return
-        val listen = !BuildConfig.IS_PLAY && bankApps.isNotEmpty()
-        info.eventTypes = if (listen) AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED else 0
-        info.packageNames = if (listen) bankApps.toTypedArray() else null
+        val watchBankApps = !BuildConfig.IS_PLAY && bankApps.isNotEmpty()
+        val watchKeyboard = configuration.keyboardAwareStrips
+        when {
+            watchKeyboard -> {
+                info.eventTypes = AccessibilityEvent.TYPE_WINDOWS_CHANGED or
+                    AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                info.packageNames = null
+                info.flags = info.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            watchBankApps -> {
+                info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                info.packageNames = bankApps.toTypedArray()
+            }
+            else -> {
+                info.eventTypes = 0
+                info.packageNames = null
+            }
+        }
         runCatching { serviceInfo = info }
-            .onFailure { FailureLog.record(this, "bank pause event filter", it) }
+            .onFailure { FailureLog.record(this, "accessibility event filter", it) }
+    }
+
+    /** Reads only the bounding rectangle of any visible soft keyboard window (never its content). */
+    private fun syncKeyboardBounds() {
+        val geometry = lastGeometry ?: return
+        if (!configuration.keyboardAwareStrips) {
+            overlay?.updateImeHeight(0)
+            return
+        }
+        val screenHeight = geometry.heightPx
+        val bufferPx = (IME_TOP_BUFFER_DP * geometry.density).toInt()
+        var imeBottomPx = 0
+        val bounds = Rect()
+        val activeWindows = runCatching { windows }.getOrNull().orEmpty()
+        for (window in activeWindows) {
+            if (window.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
+                window.getBoundsInScreen(bounds)
+                if (bounds.height() > 0 && bounds.top in 1 until screenHeight) {
+                    imeBottomPx = maxOf(imeBottomPx, (screenHeight - bounds.top) + bufferPx)
+                }
+            }
+        }
+        overlay?.updateImeHeight(imeBottomPx)
     }
 
     /**
@@ -354,6 +405,7 @@ class NavGestureAccessibilityService : AccessibilityService(), TouchReplayer {
         val geometry = ScreenGeometry.current(this, windowManager)
         lastGeometry = geometry
         overlay?.install(configuration.copy(platform = platformDefaults()), geometry)
+        syncKeyboardBounds()
     }
 
     // Read on every install, so a changed touch and hold delay lands with the next settings
@@ -514,6 +566,9 @@ class NavGestureAccessibilityService : AccessibilityService(), TouchReplayer {
 
     companion object {
         private const val TAG = "NavGesture"
+
+        /** Extra clearance above the IME window top so suggestion strips stay touchable. */
+        private const val IME_TOP_BUFFER_DP = 8f
 
         private const val MAX_REPLAY_MS = 3_000L
 

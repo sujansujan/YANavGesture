@@ -1,6 +1,6 @@
 // Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
 // Copyright (C) 2026  Vijayyaso
-// Modified (C) 2026  Sujan (YANavGesture) — 2026-11-29
+// Modified (C) 2026  Sujan (YANavGesture) — 2026-11-30
 //
 // This file is part of YANavGesture, a modified version of NavGesture and HyperGesture.
 //
@@ -67,7 +67,10 @@ internal fun CreditsScreen() {
             supporting = stringResource(R.string.credit_hypergesture_body),
         )
     }
-    SettingsGroup(title = stringResource(R.string.credits_section_contributors)) {
+    SettingsGroup(
+        title = stringResource(R.string.credits_section_contributors),
+        footer = stringResource(R.string.credits_gpl_notice),
+    ) {
         InfoRow(
             title = stringResource(R.string.credit_victor),
             supporting = stringResource(R.string.credit_victor_body),
@@ -79,6 +82,10 @@ internal fun CreditsScreen() {
         InfoRow(
             title = stringResource(R.string.credit_fluid),
             supporting = stringResource(R.string.credit_fluid_body),
+        )
+        InfoRow(
+            title = stringResource(R.string.credit_shizuku),
+            supporting = stringResource(R.string.credit_shizuku_body),
         )
         InfoRow(
             title = stringResource(R.string.credit_ubikitouch),

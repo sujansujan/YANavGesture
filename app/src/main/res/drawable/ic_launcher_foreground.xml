@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Copyright (C) 2026  Henrique Almeida <me@h3nc4.com>
+  Copyright (C) 2026  Sujan (YANavGesture)
 
-  This file is part of HyperGesture.
+  This file is part of YANavGesture.
 
   This program is free software: you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -17,19 +17,61 @@
   You should have received a copy of the GNU General Public License
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
 -->
-<!-- NavGesture's fluid n mark, inset to stay inside adaptive launcher masks. -->
+<!-- YANavGesture's edge-rail + 3-way directional swipe fan (inward, up, down), centered inside the 66dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group
-        android:scaleX="0.074"
-        android:scaleY="0.074"
-        android:translateX="7.602"
-        android:translateY="7.602">
-        <path
-            android:fillColor="#FFFDFA"
-            android:pathData="M263,527 C263,402 366,301 511,301 C650,301 723,374 750,501 C769,591 776,641 856,686 C886,703 921,711 950,738 C983,767 1000,793 1000,822 C1000,891 945,940 879,940 C804,940 762,886 741,809 C723,743 722,670 700,602 C673,518 624,467 556,467 C492,467 442,515 442,577 L442,837 C442,894 407,935 353,935 C300,935 263,894 263,843 Z" />
-    </group>
+    <!-- Left edge touch rail -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M33,31 L33,77"
+        android:strokeColor="#FF5EEAD4"
+        android:strokeLineCap="round"
+        android:strokeWidth="5.6" />
+    <!-- Up-diagonal edge swipe branch -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M41,49 C49,49 56,42 66,35"
+        android:strokeColor="#FF5EEAD4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.8" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M57,34 L67,34 L65,44"
+        android:strokeColor="#FF5EEAD4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.8" />
+    <!-- Down-diagonal edge swipe branch -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M41,59 C49,59 56,66 66,73"
+        android:strokeColor="#FF5EEAD4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.8" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M57,74 L67,74 L65,64"
+        android:strokeColor="#FF5EEAD4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.8" />
+    <!-- Main inward swipe arrow -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M41,54 L74,54"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="5.8" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M65,45.5 L74.5,54 L65,62.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="5.8" />
 </vector>

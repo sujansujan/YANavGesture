@@ -29,11 +29,11 @@
     <string name="status_active">Active</string>
     <string name="status_inactive">Not running</string>
     <string name="status_off">Gestures are off</string>
-    <string name="status_off_body">Turn NavGesture on in Accessibility to start.</string>
+    <string name="status_off_body">Turn YANavGesture on in Accessibility to start.</string>
     <string name="status_restricted_hint">Switch greyed out? Allow restricted settings in App info first.</string>
     <string name="status_stopped">Gestures stopped</string>
     <string name="status_stopped_body">The switch is on, but the service is not running. Turn it off and on again.</string>
-    <string name="status_bar_stuck_hint">The phone\'s own gesture bar is still hidden, and NavGesture lost the permission to show it. Open navigation settings to bring it back.</string>
+    <string name="status_bar_stuck_hint">The phone\'s own gesture bar is still hidden, and YANavGesture lost the permission to show it. Open navigation settings to bring it back.</string>
     <string name="status_working">Gestures are on</string>
     <!-- The working body joins these parts with commas, for example "Back from the sides, Home and Recents from the bottom." -->
     <string name="status_part_sides">%1$s from the sides</string>
@@ -57,8 +57,8 @@
     </plurals>
     <string name="setup_group_required">Required</string>
     <string name="setup_group_recommended">Recommended</string>
-    <string name="setup_footer_hyperos">HyperOS stops background apps it does not know. These steps keep NavGesture running.</string>
-    <string name="setup_footer">These steps keep NavGesture running.</string>
+    <string name="setup_footer_hyperos">HyperOS stops background apps it does not know. These steps keep YANavGesture running.</string>
+    <string name="setup_footer">These steps keep YANavGesture running.</string>
     <string name="chip_done">Done</string>
     <string name="chip_to_do">To do</string>
     <string name="chip_check">Check</string>
@@ -89,7 +89,7 @@
     <string name="status_navigation_unavailable_body">This device offers no way for an app to change the navigation bar. Your gestures work regardless.</string>
     <string name="action_open_navigation_settings">Open navigation settings</string>
     <string name="outcome_launched">Opened navigation settings. Choose gesture navigation to hide the bar.</string>
-    <string name="outcome_unsupported">Not supported on this device. This is a platform restriction, not a NavGesture problem.</string>
+    <string name="outcome_unsupported">Not supported on this device. This is a platform restriction, not a YANavGesture problem.</string>
     <string name="outcome_failed">Could not open the screen: %1$s</string>
 
     <!-- Control Center tile. -->
@@ -154,7 +154,7 @@
     <string name="demo_skip">Skip</string>
     <string name="demo_skip_step">Skip this step</string>
     <string name="demo_finish_title">All done</string>
-    <string name="demo_finish_body_setup">You know the gestures. Set up NavGesture to use them anywhere on your phone.</string>
+    <string name="demo_finish_body_setup">You know the gestures. Set up YANavGesture to use them anywhere on your phone.</string>
     <string name="demo_finish_body_done">You know the gestures. They work anywhere on your phone.</string>
     <string name="demo_set_up_now">Set up now</string>
     <string name="demo_done">Done</string>
@@ -253,14 +253,14 @@
     <string name="section_favourite_apps">Favourite apps</string>
     <string name="section_bank_apps">Bank apps</string>
     <string name="section_bank_apps_picked">Pause for these apps</string>
-    <string name="bank_apps_intro">Many bank and payment apps refuse to open while an Accessibility app such as NavGesture is on. Pick them here. When one opens, NavGesture gives your phone its own navigation bar back and switches itself off. A few seconds after you leave the app, gestures come back by themselves.</string>
+    <string name="bank_apps_intro">Many bank and payment apps refuse to open while an Accessibility app such as YANavGesture is on. Pick them here. When one opens, YANavGesture gives your phone its own navigation bar back and switches itself off. A few seconds after you leave the app, gestures come back by themselves.</string>
     <string name="bank_apps_first_open">Some banks check the moment they start. If one still complains, open it again: the pause is already on by then.</string>
     <string name="bank_apps_empty">None yet. Tick your bank apps below.</string>
     <string name="label_adb_grant">Permission from a computer</string>
     <string name="bank_apps_needs_grant">Needed so gestures can switch themselves back on. From a computer, run once: %1$s</string>
     <string name="bank_apps_needs_usage">Needed to see when you leave a bank app. Nothing leaves your phone.</string>
     <string name="label_notifications">Notifications</string>
-    <string name="bank_apps_notifications_off">Off: the pause still works, with no notice. The NavGesture tile in Control Center resumes gestures.</string>
+    <string name="bank_apps_notifications_off">Off: the pause still works, with no notice. The YANavGesture tile in Control Center resumes gestures.</string>
     <string name="action_allow">Allow</string>
     <string name="bank_apps_summary_needs_grant">Needs the permission from a computer</string>
     <plurals name="bank_apps_summary">
@@ -342,7 +342,7 @@
     <string name="pair_and">%1$s and %2$s</string>
     <string name="swipe_warning_no_home">No swipe goes Home</string>
     <string name="swipe_warning_no_back">No swipe goes Back</string>
-    <string name="swipe_warning_way_out">To turn gestures off, use the NavGesture tile in Control Center. The phone\'s own bar comes back.</string>
+    <string name="swipe_warning_way_out">To turn gestures off, use the YANavGesture tile in Control Center. The phone\'s own bar comes back.</string>
     <string name="label_landscape_confirm">Confirm in landscape</string>
     <string name="label_landscape_confirm_body">Swipe up twice to leave a landscape app</string>
     <string name="section_distance_and_timing">How far and how long</string>
@@ -362,7 +362,7 @@
     <string name="label_hide_gesture_bar">Hide the gesture bar</string>
     <string name="hide_gesture_bar_body">Switches HyperOS to its own full-screen gestures with the line hidden, and keeps it so if HyperOS resets it.</string>
     <string name="hide_gesture_bar_needs_grant">Needs a one-time permission. Turn on USB debugging (Security settings) in Developer options, then run from a computer:\n%1$s</string>
-    <string name="hide_gesture_bar_stuck">Still hidden. NavGesture hid the bar, then lost the permission to show it again. It stays hidden even when the gestures are off.</string>
+    <string name="hide_gesture_bar_stuck">Still hidden. YANavGesture hid the bar, then lost the permission to show it again. It stays hidden even when the gestures are off.</string>
     <string name="gesture_bar_stuck_title">Bring the bar back yourself</string>
     <string name="gesture_bar_stuck_body">Open navigation settings, then pick buttons or show the gesture line again.</string>
     <string name="gesture_bar_stuck_grant">Or give the permission back from a computer:\n%1$s</string>
@@ -411,17 +411,17 @@
 
     <!-- Accessibility disclosure, required by Google Play. Mirrored in docs/play-store/disclosure.md. -->
     <string name="disclosure_title">About the Accessibility service</string>
-    <string name="disclosure_intro">NavGesture needs Android\'s Accessibility service to turn edge swipes into Back, Home and Recents. Before you turn it on, here is exactly what it does.</string>
+    <string name="disclosure_intro">YANavGesture needs Android\'s Accessibility service to turn edge swipes into Back, Home, Recents, and your custom actions. Before you turn it on, here is exactly what it does.</string>
     <string name="disclosure_reads_title">What it reads</string>
-    <string name="disclosure_reads_body">Only where and when you touch inside thin strips along the left, right and bottom edges of the screen.</string>
+    <string name="disclosure_reads_body">Only where and when you touch inside thin strips along the left, right and bottom edges of the screen, plus the soft keyboard\'s window position when Avoid keyboard is on.</string>
     <string name="disclosure_does_title">What it does with it</string>
-    <string name="disclosure_does_body">It decides whether the touch is a gesture, then performs Back, Home, Recents (Android\'s recent-apps screen), opens NavGesture\'s own app row, or starts Circle to Search. A touch that is not a gesture is passed on to the app underneath, at the same spot.</string>
+    <string name="disclosure_does_body">It decides whether the touch is a gesture, then performs Back, Home, Recents (Android\'s recent-apps screen), opens YANavGesture\'s own app row, or starts your chosen action. A touch that is not a gesture is passed on to the app underneath, at the same spot.</string>
     <string name="disclosure_never_title">What it never does</string>
-    <string name="disclosure_never_body">It cannot see what is on your screen or what you type. It does not store your touches, and it does not send them anywhere.</string>
+    <string name="disclosure_never_body">It never reads screen text, view content, or what you type. It does not store your touches, and it does not send them anywhere.</string>
     <string name="disclosure_agree">Agree</string>
     <string name="disclosure_not_now">Not now</string>
-    <string name="disclosure_footnote">Agree opens Android\'s Accessibility settings, where you switch NavGesture on. You can switch it off there at any time.</string>
-    <string name="usage_access_explainer">With Usage access, NavGesture reads which apps you opened recently, only to list them in the app row. The list stays on this phone.</string>
+    <string name="disclosure_footnote">Agree opens Android\'s Accessibility settings, where you switch YANavGesture on. You can switch it off there at any time.</string>
+    <string name="usage_access_explainer">With Usage access, YANavGesture reads which apps you opened recently, only to list them in the app row and support Previous app. The list stays on this phone.</string>
     <string name="diag_none">None</string>
     <string name="diag_unknown">Unknown</string>
     <string name="value_yes">Yes</string>
@@ -446,22 +446,25 @@
     <string name="credits_section_upstream">Upstream projects</string>
     <string name="credits_section_contributors">Contributors and inspiration</string>
     <string name="credit_navgesture" translatable="false">NavGesture</string>
-    <string name="credit_navgesture_body">By Vijayyaso (GPL-3.0-or-later). YANavGesture is modified from NavGesture v1.4.0 (commit a2db93d) on 2026-11-29. Recents, the fluid drop, edge app list, swipe actions and practice demo.</string>
+    <string name="credit_navgesture_body">Copyright (C) 2026 Vijayyaso (GPL-3.0-or-later). YANavGesture is a modified version of NavGesture v1.4.0 (commit a2db93d), modified by Sujan on 2026-11-29–2026-11-30. Recents, fluid drop, edge app list, swipe actions, and practice demo.</string>
     <string name="credit_hypergesture" translatable="false">HyperGesture</string>
-    <string name="credit_hypergesture_body">By Henrique Almeida (GPL-3.0-or-later). The base of the gesture service that NavGesture and YANavGesture are built on.</string>
+    <string name="credit_hypergesture_body">Copyright (C) 2026 Henrique Almeida (GPL-3.0-or-later). Original gesture service on which NavGesture and YANavGesture are based.</string>
     <string name="credit_victor" translatable="false">Victor Eduardo</string>
-    <string name="credit_victor_body">Circle to Search, Control Center tile, edge to edge and wrapping labels.</string>
+    <string name="credit_victor_body">Copyright (C) 2026 Victor Eduardo (GPL-3.0-or-later). Circle to Search, Control Center tile, edge to edge and wrapping labels.</string>
     <string name="credit_cts" translatable="false">MiCTS, CTSLauncher</string>
     <string name="credit_cts_body">How Circle to Search is started.</string>
     <string name="credit_fluid" translatable="false">Ramotion &amp; Fluid Navigation Gestures</string>
     <string name="credit_fluid_body">MIT-licensed fluid slider metaball shape and spring feel.</string>
+    <string name="credit_shizuku" translatable="false">Shizuku API</string>
+    <string name="credit_shizuku_body">By RikkaApps (Apache-2.0). Used for optional one-tap ADB permission grants.</string>
     <string name="credit_ubikitouch" translatable="false">UbikiTouch</string>
     <string name="credit_ubikitouch_body">Inspiration for left and right edge swipe-up, swipe-down, and hold gestures.</string>
+    <string name="credits_gpl_notice">YANavGesture is free software licensed under the GNU General Public License v3.0 or later (GPL-3.0-or-later) and comes with ABSOLUTELY NO WARRANTY.</string>
     <string name="url_source" translatable="false">https://github.com/sujansujan/YANavGesture</string>
     <string name="url_license" translatable="false">https://github.com/sujansujan/YANavGesture/blob/main/LICENSE</string>
     <string name="switcher_loading">Loading apps…</string>
-    <string name="switcher_no_recents">No recent apps. Allow usage access in NavGesture.</string>
-    <string name="switcher_no_favourites">No favourite apps yet. Pick them in NavGesture.</string>
+    <string name="switcher_no_recents">No recent apps. Allow usage access in YANavGesture.</string>
+    <string name="switcher_no_favourites">No favourite apps yet. Pick them in YANavGesture.</string>
 
     <!-- Assist & Custom activities. -->
     <string name="corner_assist">Search / Assist</string>

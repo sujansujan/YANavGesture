@@ -111,4 +111,42 @@ class RecentAppsTest {
         assertEquals(null, RecentApps.previous(listOf("a"), currentFirst = true))
         assertEquals(null, RecentApps.previous(emptyList(), currentFirst = false))
     }
+
+    @Test
+    fun `limit stops calling launchable as soon as enough apps are found`() {
+        val resumed = (1..100).map { "pkg.$it" }
+        var checks = 0
+        val ordered = RecentApps.order(resumed, "nav", emptySet(), limit = 2) {
+            checks++
+            true
+        }
+        assertEquals(listOf("pkg.100", "pkg.99"), ordered)
+        assertEquals(2, checks)
+    }
+
+    @Test
+    fun `incremental recent history merges, deduplicates, prunes and caps entries`() {
+        val history = RecentHistory(maxEntries = 3)
+        history.record("a", 1_000L)
+        history.record("b", 2_000L)
+        history.record("a", 3_000L)
+        // Older replay of "a" must not move it backwards.
+        history.record("a", 1_500L)
+        history.record("c", 2_500L)
+        assertEquals(listOf("b", "c", "a"), history.oldestFirst())
+
+        // Adding a 4th package and pruning caps to maxEntries = 3 newest.
+        history.record("d", 4_000L)
+        history.pruneOlderThan(0L)
+        assertEquals(listOf("c", "a", "d"), history.oldestFirst())
+
+        // Pruning by cutoff removes old entries.
+        history.pruneOlderThan(3_000L)
+        assertEquals(listOf("a", "d"), history.oldestFirst())
+
+        history.clear()
+        assertEquals(true, history.isEmpty())
+        assertEquals(0L, history.lastQueriedMs)
+        assertEquals(false, history.loadedWide)
+    }
 }

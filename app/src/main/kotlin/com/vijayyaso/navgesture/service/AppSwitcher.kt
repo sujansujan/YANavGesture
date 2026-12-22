@@ -24,6 +24,9 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.vijayyaso.navgesture.gesture.RecentApps
+import com.vijayyaso.navgesture.gesture.RecentHistory
+import com.vijayyaso.navgesture.ui.hasUsageAccess
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Walks the apps the user came from, which Android exposes to nobody: there is no global
@@ -38,6 +41,25 @@ import com.vijayyaso.navgesture.gesture.RecentApps
  */
 class AppSwitcher(internal val context: Context) {
 
+    private val history = RecentHistory()
+    private val launchableCache = ConcurrentHashMap<String, Boolean>()
+
+    @Volatile
+    private var cachedHomes: Set<String>? = null
+
+    @Volatile
+    private var cachedHomesAtNanos: Long = 0L
+
+    /** Invalidates cached package visibility/home metadata after an app install, update, or removal. */
+    fun invalidatePackageCache(packageName: String? = null) {
+        cachedHomes = null
+        if (packageName == null) {
+            launchableCache.clear()
+        } else {
+            launchableCache.remove(packageName)
+        }
+    }
+
     /**
      * Launches a selected app and reports failures to the diagnostics panel. This is the only way
      * an app is started, so the practice backstop sits here.
@@ -47,6 +69,7 @@ class AppSwitcher(internal val context: Context) {
         return runCatching {
             val intent = context.packageManager.getLaunchIntentForPackage(packageName)
             if (intent == null) {
+                launchableCache[packageName] = false
                 val message = "app switch: $packageName has no launcher entry"
                 lastFailure = message
                 Log.w(TAG, message)
@@ -71,7 +94,11 @@ class AppSwitcher(internal val context: Context) {
      * every pair of apps and advertises CATEGORY_HOME rather than CATEGORY_LAUNCHER, so
      * leaving it in makes a step land on a package that cannot be started.
      */
-    fun recentApps(): RecentList {
+    fun recentApps(maxApps: Int = MAX_APPS): RecentList {
+        if (!hasUsageAccess(context)) {
+            synchronized(history) { history.clear() }
+            return RecentList(emptyList(), false)
+        }
         val usage = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
             ?: return RecentList(emptyList(), false)
         val now = System.currentTimeMillis()
@@ -79,46 +106,72 @@ class AppSwitcher(internal val context: Context) {
         // system recents kills those processes, so the row empties with it.
         val alive = runningPackages()
         val homes = homePackages()
-        val short = recentApps(usage, now - TRAIL_WINDOW_MS, now, alive, homes)
-            ?: return RecentList(emptyList(), false)
-        if (!RecentApps.tooFew(short.packages, short.currentFirst)) return short
-        // A long stay in one app leaves no resume in the short window; a day's events only
-        // add older apps after the short list's, under the same filters.
-        return recentApps(usage, now - WIDE_WINDOW_MS, now, alive, homes) ?: short
+        synchronized(history) {
+            val from = if (history.lastQueriedMs == 0L) {
+                now - TRAIL_WINDOW_MS
+            } else {
+                maxOf(now - TRAIL_WINDOW_MS, history.lastQueriedMs - CURSOR_OVERLAP_MS)
+            }
+            if (!ingestUsageEvents(usage, from, now)) return RecentList(emptyList(), false)
+            history.lastQueriedMs = now
+            history.pruneOlderThan(now - WIDE_WINDOW_MS)
+            val short = projectHistory(alive, homes, maxApps, windowMin = (now - from) / 60_000)
+            if (!RecentApps.tooFew(short.packages, short.currentFirst) || history.loadedWide) {
+                return short
+            }
+            // A long stay in one app leaves no resume in the short window; backfill once from the
+            // 24-hour window so subsequent swipes remain incremental.
+            if (ingestUsageEvents(usage, now - WIDE_WINDOW_MS, now)) {
+                history.loadedWide = true
+                history.pruneOlderThan(now - WIDE_WINDOW_MS)
+                return projectHistory(alive, homes, maxApps, windowMin = WIDE_WINDOW_MS / 60_000)
+            }
+            return short
+        }
     }
 
-    private fun recentApps(
-        usage: UsageStatsManager,
-        from: Long,
-        now: Long,
-        alive: Set<String>,
-        homes: Set<String>,
-    ): RecentList? {
-        val events = runCatching { usage.queryEvents(from, now) }.getOrNull() ?: return null
-        val resumed = mutableListOf<String>()
+    private fun ingestUsageEvents(usage: UsageStatsManager, from: Long, now: Long): Boolean {
+        if (now <= from) return true
+        val events = runCatching { usage.queryEvents(from, now) }.getOrNull() ?: return false
         val event = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             if (event.eventType != UsageEvents.Event.ACTIVITY_RESUMED) continue
-            resumed.add(event.packageName ?: continue)
+            val pkg = event.packageName ?: continue
+            history.record(pkg, event.timeStamp)
         }
+        return true
+    }
+
+    private fun projectHistory(
+        alive: Set<String>,
+        homes: Set<String>,
+        maxApps: Int,
+        windowMin: Long,
+    ): RecentList {
+        val resumed = history.oldestFirst()
         val recent = if (alive.isEmpty()) resumed else resumed.filter { it in alive }
         Log.i(
             TAG,
-            "SWITCHER_POOL window=${(now - from) / 60_000}min usage=${resumed.size} " +
+            "SWITCHER_POOL window=${windowMin}min usage=${resumed.size} " +
                 "running=${alive.size} kept=${recent.size}",
         )
         val ordered = RecentApps.order(
-            recent.filterNot { it in HOUSEKEEPING },
-            context.packageName,
-            homes,
-        ) { packageName ->
-            context.packageManager.getLaunchIntentForPackage(packageName) != null
-        }.take(MAX_APPS)
+            resumedOldestFirst = recent.filterNot { it in HOUSEKEEPING },
+            self = context.packageName,
+            homes = homes,
+            limit = maxApps,
+            launchable = ::isLaunchable,
+        )
         // The raw newest event, before any filter: when it was dropped the user is in an app
         // the list hides, and the first listed app is not the current one.
         return RecentList(ordered, RecentApps.currentIsFirst(resumed, ordered))
     }
+
+    internal fun isLaunchable(packageName: String): Boolean =
+        launchableCache.computeIfAbsent(packageName) { pkg ->
+            context.packageManager.getLaunchIntentForPackage(pkg) != null
+        }
 
     /** [packages] newest first; [currentFirst] says the first one is the app in front now. */
     data class RecentList(val packages: List<String>, val currentFirst: Boolean)
@@ -136,21 +189,33 @@ class AppSwitcher(internal val context: Context) {
         if (packages.size <= 1) emptySet() else packages
     }.getOrDefault(emptySet())
 
-    internal fun homePackages(): Set<String> =
-        context.packageManager.queryIntentActivities(
+    internal fun homePackages(): Set<String> {
+        val now = System.nanoTime()
+        val cached = cachedHomes
+        if (cached != null && now - cachedHomesAtNanos < HOMES_CACHE_TTL_NANOS) return cached
+        val loaded = context.packageManager.queryIntentActivities(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
             0,
         ).mapNotNull { it.activityInfo?.packageName }.toSet()
+        cachedHomes = loaded
+        cachedHomesAtNanos = now
+        return loaded
+    }
 
     companion object {
         private const val TAG = "NavGesture"
         private const val TRAIL_WINDOW_MS = 30L * 60L * 1000L
 
-        /** Read only when the short window gives too few apps; heavier, so never first. */
+        /** Small overlap so events at the exact previous millisecond boundary are never missed. */
+        private const val CURSOR_OVERLAP_MS = 1_000L
+
+        /** Read only once when the short window gives too few apps; heavier, so never first. */
         private const val WIDE_WINDOW_MS = 24L * 60L * 60L * 1000L
 
         /** A row, not a list: the panel shows six, so anything past eight is unreachable. */
         private const val MAX_APPS = 8
+
+        private const val HOMES_CACHE_TTL_NANOS = 60L * 1_000_000_000L
 
         /**
          * MIUI starts these itself, for scans and installs, so they would sit in the row

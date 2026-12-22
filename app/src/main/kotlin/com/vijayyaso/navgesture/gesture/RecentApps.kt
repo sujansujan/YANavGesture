@@ -24,9 +24,28 @@ object RecentApps {
         self: String,
         homes: Set<String>,
         launchable: (String) -> Boolean,
-    ): List<String> = resumedOldestFirst.asReversed()
-        .distinct()
-        .filter { it != self && it !in homes && launchable(it) }
+    ): List<String> = order(resumedOldestFirst, self, homes, Int.MAX_VALUE, launchable)
+
+    fun order(
+        resumedOldestFirst: List<String>,
+        self: String,
+        homes: Set<String>,
+        limit: Int,
+        launchable: (String) -> Boolean,
+    ): List<String> {
+        if (limit <= 0 || resumedOldestFirst.isEmpty()) return emptyList()
+        val seen = HashSet<String>()
+        val result = ArrayList<String>(minOf(limit, 16))
+        for (i in resumedOldestFirst.lastIndex downTo 0) {
+            val packageName = resumedOldestFirst[i]
+            if (packageName == self || packageName in homes || !seen.add(packageName)) continue
+            if (launchable(packageName)) {
+                result.add(packageName)
+                if (result.size >= limit) break
+            }
+        }
+        return result
+    }
 
     /**
      * True when the newest resumed package is the first of [ordered], that is, the app the user
@@ -54,4 +73,60 @@ object RecentApps {
 
     /** Fewer apps than this to switch to and the list is too thin to be useful. */
     const val MIN_OTHERS = 2
+}
+
+/**
+ * Incremental MRU cache of `ACTIVITY_RESUMED` events so callers only query UsageStatsManager for
+ * events since the previous watermark instead of re-reading 30 minutes or 24 hours on every swipe.
+ */
+internal class RecentHistory(private val maxEntries: Int = 64) {
+
+    private val timestamps = HashMap<String, Long>()
+    private var orderedCache: List<String>? = null
+
+    var lastQueriedMs: Long = 0L
+    var loadedWide: Boolean = false
+
+    fun record(packageName: String, timestampMs: Long) {
+        val existing = timestamps[packageName]
+        if (existing != null && existing >= timestampMs) return
+        timestamps[packageName] = timestampMs
+        orderedCache = null
+    }
+
+    fun pruneOlderThan(cutoffMs: Long) {
+        if (timestamps.isEmpty()) return
+        val iterator = timestamps.entries.iterator()
+        var changed = false
+        while (iterator.hasNext()) {
+            if (iterator.next().value < cutoffMs) {
+                iterator.remove()
+                changed = true
+            }
+        }
+        if (timestamps.size > maxEntries) {
+            val keep = timestamps.entries.sortedBy { it.value }.takeLast(maxEntries)
+            timestamps.clear()
+            keep.forEach { timestamps[it.key] = it.value }
+            changed = true
+        }
+        if (changed) orderedCache = null
+    }
+
+    /** Packages ordered oldest-resumed first, newest last. */
+    fun oldestFirst(): List<String> {
+        orderedCache?.let { return it }
+        val sorted = timestamps.entries.sortedBy { it.value }.map { it.key }
+        orderedCache = sorted
+        return sorted
+    }
+
+    fun isEmpty(): Boolean = timestamps.isEmpty()
+
+    fun clear() {
+        timestamps.clear()
+        orderedCache = null
+        lastQueriedMs = 0L
+        loadedWide = false
+    }
 }

@@ -25,7 +25,11 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -37,6 +41,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -63,6 +68,7 @@ internal fun BankAppsScreen(model: AppModel) {
     val store = remember(context) { PackageListStore.bankApps(context) }
     val scope = rememberCoroutineScope()
     var picked by remember { mutableStateOf<List<String>?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
     val apps by rememberLaunchableApps()
     // Bumped on every return, so a grant made in Settings or from a computer shows at once.
     var resumes by remember { mutableIntStateOf(0) }
@@ -73,8 +79,9 @@ internal fun BankAppsScreen(model: AppModel) {
     LaunchedEffect(store) { store.packages.collect { picked = it } }
 
     val chosen = picked.orEmpty()
+    val chosenSet = remember(chosen) { chosen.toHashSet() }
     val labels = remember(apps) { apps.orEmpty().associate { it.packageName to it.label } }
-    val icons = remember(apps) { apps.orEmpty().associate { it.packageName to it.icon } }
+    val shown = remember(apps, query) { apps?.let { filterApps(it, query) }.orEmpty() }
     val askNotifications = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -86,71 +93,96 @@ internal fun BankAppsScreen(model: AppModel) {
         scope.launch { store.set(updated) }
     }
 
-    FootNote(stringResource(R.string.bank_apps_intro), Modifier.padding(horizontal = 16.dp))
-    FootNote(stringResource(R.string.bank_apps_first_open), Modifier.padding(horizontal = 16.dp))
-
     val canWrite = resumes >= 0 && GestureBarHider.canWrite(context)
     val notifications = resumes >= 0 && NotificationManagerCompat.from(context).areNotificationsEnabled()
-    // Each need shows only while it is missing, and the card goes once all three are met.
-    if (!canWrite || !model.usageAccess || !notifications) {
-        SettingsGroup(title = stringResource(R.string.section_needs)) {
-            if (!canWrite) {
-                InfoRow(
-                    title = stringResource(R.string.label_adb_grant),
-                    supporting = stringResource(R.string.bank_apps_needs_grant, GestureBarHider.GRANT_COMMAND),
-                    // Home shows this screen only in the github build, so the Play build never sees it.
-                    actions = {
-                        ShizukuGrantButton(
-                            permissions = listOf(Manifest.permission.WRITE_SECURE_SETTINGS),
-                            onGranted = {
-                                resumes++
-                                model.refresh()
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp),
+    ) {
+        item(key = "bank_intro") {
+            FootNote(stringResource(R.string.bank_apps_intro), Modifier.padding(horizontal = 16.dp))
+            FootNote(stringResource(R.string.bank_apps_first_open), Modifier.padding(horizontal = 16.dp))
+        }
+        // Each need shows only while it is missing, and the card goes once all three are met.
+        if (!canWrite || !model.usageAccess || !notifications) {
+            item(key = "bank_needs") {
+                SettingsGroup(title = stringResource(R.string.section_needs)) {
+                    if (!canWrite) {
+                        InfoRow(
+                            title = stringResource(R.string.label_adb_grant),
+                            supporting = stringResource(R.string.bank_apps_needs_grant, GestureBarHider.GRANT_COMMAND),
+                            // Home shows this screen only in the github build, so the Play build never sees it.
+                            actions = {
+                                ShizukuGrantButton(
+                                    permissions = listOf(Manifest.permission.WRITE_SECURE_SETTINGS),
+                                    onGranted = {
+                                        resumes++
+                                        model.refresh()
+                                    },
+                                    onMessage = model::showMessage,
+                                )
+                                CopyGrantButton(TestTags.BANK_APPS_COPY)
                             },
-                            onMessage = model::showMessage,
                         )
-                        CopyGrantButton(TestTags.BANK_APPS_COPY)
-                    },
-                )
-            }
-            if (!model.usageAccess) {
-                InfoRow(
-                    title = stringResource(R.string.label_usage_access),
-                    supporting = stringResource(R.string.bank_apps_needs_usage),
-                    trailing = {
-                        FilledTonalButton(onClick = { openUsageAccess(context) }) {
-                            Text(stringResource(R.string.action_grant_usage_access))
-                        }
-                    },
-                )
-            }
-            if (!notifications) {
-                InfoRow(
-                    title = stringResource(R.string.label_notifications),
-                    supporting = stringResource(R.string.bank_apps_notifications_off),
-                    trailing = {
-                        FilledTonalButton(onClick = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                context.startFirst(notificationSettings(context.packageName))
-                            }
-                        }) { Text(stringResource(R.string.action_allow)) }
-                    },
-                )
+                    }
+                    if (!model.usageAccess) {
+                        InfoRow(
+                            title = stringResource(R.string.label_usage_access),
+                            supporting = stringResource(R.string.bank_apps_needs_usage),
+                            trailing = {
+                                FilledTonalButton(onClick = { openUsageAccess(context) }) {
+                                    Text(stringResource(R.string.action_grant_usage_access))
+                                }
+                            },
+                        )
+                    }
+                    if (!notifications) {
+                        InfoRow(
+                            title = stringResource(R.string.label_notifications),
+                            supporting = stringResource(R.string.bank_apps_notifications_off),
+                            trailing = {
+                                FilledTonalButton(onClick = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        context.startFirst(notificationSettings(context.packageName))
+                                    }
+                                }) { Text(stringResource(R.string.action_allow)) }
+                            },
+                        )
+                    }
+                }
             }
         }
-    }
-    SettingsGroup(title = stringResource(R.string.section_bank_apps_picked)) {
-        if (chosen.isEmpty()) FootNote(stringResource(R.string.bank_apps_empty))
-        chosen.forEach { packageName ->
-            ListItem(
-                leadingContent = { AppIconImage(icons[packageName]) },
-                headlineContent = { Text(labels[packageName] ?: packageName) },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            )
+        item(key = "bank_picked_header") {
+            SectionHeader(stringResource(R.string.section_bank_apps_picked))
         }
+        if (chosen.isEmpty()) {
+            item(key = "bank_picked_empty") {
+                LazyCardSlot(first = true, last = true) {
+                    FootNote(stringResource(R.string.bank_apps_empty))
+                }
+            }
+        } else {
+            itemsIndexed(chosen, key = { _, pkg -> "bank_picked_$pkg" }) { index, packageName ->
+                LazyCardSlot(first = index == 0, last = index == chosen.lastIndex) {
+                    ListItem(
+                        leadingContent = { LazyAppIcon(packageName) },
+                        headlineContent = { Text(labels[packageName] ?: packageName) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+                }
+            }
+        }
+        lazyAppChecklist(
+            apps = apps,
+            shown = shown,
+            query = query,
+            chosenSet = chosenSet,
+            onQueryChange = { query = it },
+        ) { packageName -> save(FavouriteList.toggle(chosen, packageName)) }
     }
-    AppChecklist(apps, chosen) { packageName -> save(FavouriteList.toggle(chosen, packageName)) }
 }
 
 /** The home row's supporting text: what is picked, or what the pause still needs. */

@@ -303,6 +303,10 @@ private fun NavGestureApp(openDisclosure: MutableState<Boolean>) {
                 // Home opens on its own large title instead, so it has no bar and no back arrow. The
                 // live practice page is full screen and has its own Close.
                 val fullScreen = entry.screen == Screen.PRACTICE
+                val selfScrolled = fullScreen ||
+                    entry.screen == Screen.FAVOURITE_APPS ||
+                    entry.screen == Screen.BANK_APPS ||
+                    entry.screen.pickerSlot != null
                 if (entry.screen != Screen.HOME && !fullScreen) ScreenBar(title, onBack = close)
                 val settled = remember(entry.id) {
                     { screens.targetState.id == entry.id && screens.currentState == screens.targetState }
@@ -326,7 +330,7 @@ private fun NavGestureApp(openDisclosure: MutableState<Boolean>) {
                     )
                 }
                 CompositionLocalProvider(LocalScreenSettled provides settled) {
-                    if (fullScreen) {
+                    if (selfScrolled) {
                         Box(
                             modifier = Modifier
                                 .weight(1f)

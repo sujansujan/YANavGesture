@@ -97,13 +97,18 @@ internal class EdgeTouchOverlay(
     private var imeBottomPx = 0
 
     // Preloaded bitmaps and labels for slots so the bubble renders icons/pills with 0 touch latency.
-    private var actionIcons = ConcurrentHashMap<String, Bitmap>()
-    private var actionLabels = ConcurrentHashMap<String, String>()
+    // Preserved across reinstalls at the same density so settings edits / rotations don't re-decode or re-dump.
+    private val actionIcons = ConcurrentHashMap<String, Bitmap>()
+    private val actionLabels = ConcurrentHashMap<String, String>()
+    private var cachedIconSizePx = 0
 
     private var switcherPanel: SwitcherPanelOverlay? = null
     private var switcherController: EdgeSwitcherController? = null
 
     private val hold = StreamHold(StreamHold.STUCK_STREAM_MS)
+
+    /** True while an edge touch stream or replay currently holds the strips. */
+    val isTouchActive: Boolean get() = hold.held
 
     private var heldEdge: ScreenEdge? = null
 
@@ -127,7 +132,7 @@ internal class EdgeTouchOverlay(
     private var reportedStream = 0L
 
     fun install(configuration: GestureConfiguration, geometry: ScreenGeometry) {
-        remove()
+        remove(clearMetadata = false)
         this.configuration = configuration
         this.currentGeometry = geometry
         this.imeBottomPx = 0
@@ -168,11 +173,12 @@ internal class EdgeTouchOverlay(
             add(ScreenEdge.BOTTOM)
         }
 
-        val icons = ConcurrentHashMap<String, Bitmap>()
-        val labels = ConcurrentHashMap<String, String>()
-        actionIcons = icons
-        actionLabels = labels
-        preloadActionMetadata(configuration, geometry.density, icons, labels)
+        val sizePx = (BUBBLE_ICON_DP * geometry.density).toInt().coerceAtLeast(1)
+        if (cachedIconSizePx != sizePx) {
+            actionIcons.clear()
+            cachedIconSizePx = sizePx
+        }
+        preloadActionMetadata(configuration, sizePx, actionIcons, actionLabels)
 
         for (edge in edges) {
             bubbles[edge] = FluidBubbleOverlay(
@@ -180,8 +186,8 @@ internal class EdgeTouchOverlay(
                 windowManager = windowManager,
                 edge = edge,
                 geometry = geometry,
-                iconFor = { action -> icons[action.id] },
-                labelFor = { action -> labels[action.id] ?: fallbackActionLabel(action) },
+                iconFor = { action -> actionIcons[action.id] },
+                labelFor = { action -> actionLabels[action.id] ?: fallbackActionLabel(action) },
                 bubbleColor = configuration.bubbleColor,
                 bubbleOpacity = configuration.bubbleOpacity,
                 showLabel = configuration.bubbleShowLabel,
@@ -196,7 +202,14 @@ internal class EdgeTouchOverlay(
         PracticeSession.setStrips(installed)
     }
 
-    fun remove() {
+    /** Clears cached bubble icons and labels for a package that was updated or removed. */
+    fun invalidatePackageMetadata(packageName: String) {
+        val prefixes = listOf("app:$packageName", "shortcut:$packageName/", "activity:$packageName/")
+        actionIcons.keys.removeIf { key -> prefixes.any { key == it || key.startsWith(it) } }
+        actionLabels.keys.removeIf { key -> prefixes.any { key == it || key.startsWith(it) } }
+    }
+
+    fun remove(clearMetadata: Boolean = true) {
         PracticeSession.setStrips(null)
         StripPause.listen(null)
         imeBottomPx = 0
@@ -212,8 +225,11 @@ internal class EdgeTouchOverlay(
         strips.clear()
         bubbles.values.forEach(FluidBubbleOverlay::remove)
         bubbles.clear()
-        actionIcons = ConcurrentHashMap()
-        actionLabels = ConcurrentHashMap()
+        if (clearMetadata) {
+            actionIcons.clear()
+            actionLabels.clear()
+            cachedIconSizePx = 0
+        }
         handler.removeCallbacks(pillExpiry)
         handler.removeCallbacks(stuckCheck)
         pill?.remove()
@@ -879,7 +895,7 @@ internal class EdgeTouchOverlay(
 
     private fun preloadActionMetadata(
         configuration: GestureConfiguration,
-        density: Float,
+        sizePx: Int,
         targetIcons: ConcurrentHashMap<String, Bitmap>,
         targetLabels: ConcurrentHashMap<String, String>,
     ) {
@@ -892,44 +908,65 @@ internal class EdgeTouchOverlay(
             add(configuration.leftCornerShortcut)
             add(configuration.rightCornerShortcut)
         }.distinct()
-        val needsLookup = actions.filter {
-            it is SwipeAction.OpenApp || it is SwipeAction.AppShortcut || it is SwipeAction.AppActivity
+        val needsLookup = actions.filter { action ->
+            (action is SwipeAction.OpenApp || action is SwipeAction.AppShortcut || action is SwipeAction.AppActivity) &&
+                (!targetIcons.containsKey(action.id) || !targetLabels.containsKey(action.id))
         }
         if (needsLookup.isEmpty()) return
-        val sizePx = (BUBBLE_ICON_DP * density).toInt().coerceAtLeast(1)
         Thread(
             {
                 val pm = context.packageManager
                 for (action in needsLookup) {
-                    val drawable: Drawable? = when (action) {
-                        is SwipeAction.OpenApp -> runCatching { pm.getApplicationIcon(action.packageName) }.getOrNull()
-                        is SwipeAction.AppShortcut -> runCatching {
-                            ShortcutCatalog.find(context, action.packageName, action.shortcutId)
-                                ?.let { ShortcutCatalog.icon(context, it) }
-                                ?: pm.getApplicationIcon(action.packageName)
-                        }.getOrNull()
-                        is SwipeAction.AppActivity -> ActivityCatalog.icon(context, action.packageName, action.className)
-                        else -> null
+                    val needIcon = !targetIcons.containsKey(action.id)
+                    val needLabel = !targetLabels.containsKey(action.id)
+                    when (action) {
+                        is SwipeAction.OpenApp -> {
+                            val info = runCatching { pm.getApplicationInfo(action.packageName, 0) }.getOrNull()
+                            if (needIcon) {
+                                val drawable = info?.let { runCatching { pm.getApplicationIcon(it) }.getOrNull() }
+                                    ?: runCatching { pm.getApplicationIcon(action.packageName) }.getOrNull()
+                                drawable?.let { renderIconBitmap(it, sizePx) }?.let { targetIcons[action.id] = it }
+                            }
+                            if (needLabel && info != null) {
+                                val label = runCatching { pm.getApplicationLabel(info).toString() }.getOrNull()
+                                if (!label.isNullOrBlank()) targetLabels[action.id] = label
+                            }
+                        }
+                        is SwipeAction.AppShortcut -> {
+                            val shortcut = runCatching {
+                                ShortcutCatalog.find(context, action.packageName, action.shortcutId)
+                            }.getOrNull()
+                            if (needIcon) {
+                                val drawable = runCatching {
+                                    shortcut?.let { ShortcutCatalog.icon(context, it) }
+                                        ?: pm.getApplicationIcon(action.packageName)
+                                }.getOrNull()
+                                drawable?.let { renderIconBitmap(it, sizePx) }?.let { targetIcons[action.id] = it }
+                            }
+                            if (needLabel) {
+                                val label = shortcut?.label ?: runCatching {
+                                    pm.getApplicationLabel(pm.getApplicationInfo(action.packageName, 0)).toString()
+                                }.getOrNull()
+                                if (!label.isNullOrBlank()) targetLabels[action.id] = label
+                            }
+                        }
+                        is SwipeAction.AppActivity -> {
+                            if (needIcon) {
+                                ActivityCatalog.icon(context, action.packageName, action.className)
+                                    ?.let { renderIconBitmap(it, sizePx) }
+                                    ?.let { targetIcons[action.id] = it }
+                            }
+                            if (needLabel) {
+                                val label = ActivityCatalog.describe(
+                                    context,
+                                    action.packageName,
+                                    action.className,
+                                )?.second ?: ActivityCatalog.compactClassName(action.packageName, action.className)
+                                if (label.isNotBlank()) targetLabels[action.id] = label
+                            }
+                        }
+                        else -> Unit
                     }
-                    val bitmap = drawable?.let { renderIconBitmap(it, sizePx) }
-                    if (bitmap != null) targetIcons[action.id] = bitmap
-
-                    val label: String? = when (action) {
-                        is SwipeAction.OpenApp -> runCatching {
-                            pm.getApplicationLabel(pm.getApplicationInfo(action.packageName, 0)).toString()
-                        }.getOrNull()
-                        is SwipeAction.AppShortcut -> runCatching {
-                            ShortcutCatalog.find(context, action.packageName, action.shortcutId)?.label
-                                ?: pm.getApplicationLabel(pm.getApplicationInfo(action.packageName, 0)).toString()
-                        }.getOrNull()
-                        is SwipeAction.AppActivity -> ActivityCatalog.describe(
-                            context,
-                            action.packageName,
-                            action.className,
-                        )?.second ?: ActivityCatalog.compactClassName(action.packageName, action.className)
-                        else -> null
-                    }
-                    if (!label.isNullOrBlank()) targetLabels[action.id] = label
                 }
             },
             "NavGesture-bubble-icons",

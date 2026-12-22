@@ -25,8 +25,10 @@ package com.vijayyaso.navgesture.service
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Path
 import android.graphics.Rect
@@ -39,6 +41,7 @@ import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
+import androidx.core.content.ContextCompat
 import com.vijayyaso.navgesture.BuildConfig
 import com.vijayyaso.navgesture.bankpause.BankPause
 import com.vijayyaso.navgesture.diagnostics.DiagnosticsCollector
@@ -103,6 +106,27 @@ class NavGestureAccessibilityService : AccessibilityService(), TouchReplayer {
     @Volatile
     private var switchingOff = false
     private var skipLogged = false
+    private var packageReceiverRegistered = false
+    private val imeBoundsRect = Rect()
+    private val keyboardSyncRunnable: Runnable = object : Runnable {
+        override fun run() {
+            if (overlay?.isTouchActive == true) {
+                handler.postDelayed(this, KEYBOARD_SYNC_DEBOUNCE_MS)
+            } else {
+                syncKeyboardBounds()
+            }
+        }
+    }
+
+    private val packageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val pkg = intent?.data?.schemeSpecificPart ?: return
+            ShortcutCatalog.invalidatePackage(pkg)
+            if (::performer.isInitialized) performer.switcher.invalidatePackageCache(pkg)
+            overlay?.invalidatePackageMetadata(pkg)
+            com.vijayyaso.navgesture.ui.AppCatalog.invalidate(pkg)
+        }
+    }
 
     /**
      * Rotation reaches the display *after* the configuration change lands, so
@@ -126,6 +150,7 @@ class NavGestureAccessibilityService : AccessibilityService(), TouchReplayer {
         instance = this
         runningState.value = true
         unsupportedState.value = unsupportedActions()
+        ShortcutCatalog.clearCache()
         ServiceLog.add(this, "service started")
         ServiceKeeper.markWanted(this, wanted = true)
         pausing = false
@@ -169,6 +194,19 @@ class NavGestureAccessibilityService : AccessibilityService(), TouchReplayer {
 
         (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager)
             .registerDisplayListener(displayListener, handler)
+        if (!packageReceiverRegistered) {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addAction(Intent.ACTION_PACKAGE_REPLACED)
+                addAction(Intent.ACTION_PACKAGE_CHANGED)
+                addDataScheme("package")
+            }
+            runCatching {
+                ContextCompat.registerReceiver(this, packageReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+                packageReceiverRegistered = true
+            }
+        }
 
         gestureBar = GestureBarHider(this, handler)
         scope.launch {
@@ -230,15 +268,20 @@ class NavGestureAccessibilityService : AccessibilityService(), TouchReplayer {
      */
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val type = event?.eventType ?: return
+        val eventPackage = event.packageName?.toString()
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            val packageName = event.packageName?.toString()
-            if (packageName != null && packageName in bankApps) pauseFor(packageName)
+            if (eventPackage != null && eventPackage in bankApps) pauseFor(eventPackage)
         }
         if (configuration.keyboardAwareStrips &&
-            (type == AccessibilityEvent.TYPE_WINDOWS_CHANGED || type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+            shouldSyncKeyboard(type, event.windowChanges, eventPackage, packageName)
         ) {
-            syncKeyboardBounds()
+            scheduleKeyboardSync()
         }
+    }
+
+    private fun scheduleKeyboardSync() {
+        handler.removeCallbacks(keyboardSyncRunnable)
+        handler.postDelayed(keyboardSyncRunnable, KEYBOARD_SYNC_DEBOUNCE_MS)
     }
 
     /** Changes the current service info, so canPerformGestures and the rest stay as declared. */
@@ -276,7 +319,7 @@ class NavGestureAccessibilityService : AccessibilityService(), TouchReplayer {
         val screenHeight = geometry.heightPx
         val bufferPx = (IME_TOP_BUFFER_DP * geometry.density).toInt()
         var imeBottomPx = 0
-        val bounds = Rect()
+        val bounds = imeBoundsRect
         val activeWindows = runCatching { windows }.getOrNull().orEmpty()
         for (window in activeWindows) {
             if (window.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
@@ -438,6 +481,10 @@ class NavGestureAccessibilityService : AccessibilityService(), TouchReplayer {
             (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager)
                 .unregisterDisplayListener(displayListener)
         }
+        if (packageReceiverRegistered) {
+            runCatching { unregisterReceiver(packageReceiver) }
+            packageReceiverRegistered = false
+        }
         overlay?.remove()
         // A failed setUp can get here before the performer exists.
         if (::performer.isInitialized) {
@@ -569,6 +616,28 @@ class NavGestureAccessibilityService : AccessibilityService(), TouchReplayer {
 
         /** Extra clearance above the IME window top so suggestion strips stay touchable. */
         private const val IME_TOP_BUFFER_DP = 8f
+
+        /** Coalesces rapid IME slide-animation and overlay update events into one `windows` IPC. */
+        private const val KEYBOARD_SYNC_DEBOUNCE_MS = 60L
+
+        private const val RELEVANT_WINDOW_CHANGES =
+            AccessibilityEvent.WINDOWS_CHANGE_ADDED or
+                AccessibilityEvent.WINDOWS_CHANGE_REMOVED or
+                AccessibilityEvent.WINDOWS_CHANGE_BOUNDS
+
+        /** True only when an accessibility event could have added, removed, or resized the IME. */
+        internal fun shouldSyncKeyboard(
+            eventType: Int,
+            windowChanges: Int,
+            eventPackage: String?,
+            selfPackage: String,
+        ): Boolean = when (eventType) {
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED ->
+                windowChanges == 0 || (windowChanges and RELEVANT_WINDOW_CHANGES) != 0
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ->
+                eventPackage != selfPackage
+            else -> false
+        }
 
         private const val MAX_REPLAY_MS = 3_000L
 

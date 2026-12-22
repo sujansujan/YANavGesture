@@ -52,8 +52,14 @@ import com.vijayyaso.navgesture.ui.hasUsageAccess
 class BankPauseWatcher : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
+    private val pollExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { task ->
+        Thread(task, "NavGesture-bank-poll").apply { isDaemon = true }
+    }
     private var pause: SavedPause? = null
     private var polling = false
+    private var pollInFlight = false
+    private var pollCursorMs = 0L
+    private var clockState = PauseClock.State()
     private var readFailures = 0
     private var resumeStartedAt = 0L
     private var resumeAttempts = 0
@@ -90,6 +96,10 @@ class BankPauseWatcher : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (pause?.startedAtMs != saved.startedAtMs || pause?.picked != saved.picked) {
+            pollCursorMs = saved.startedAtMs
+            clockState = PauseClock.State()
+        }
         pause = saved
         if (intent?.action == BankPause.ACTION_RESUME) {
             resume(hold = true)
@@ -103,7 +113,9 @@ class BankPauseWatcher : Service() {
 
     override fun onDestroy() {
         polling = false
+        pollInFlight = false
         handler.removeCallbacksAndMessages(null)
+        pollExecutor.shutdownNow()
         BankPause.watcherRunning = false
         BankPause.resumeHook = null
         super.onDestroy()
@@ -115,26 +127,45 @@ class BankPauseWatcher : Service() {
             waitForService()
             return
         }
-        // Without usage access the history reads as empty, which would hold the pause forever.
-        if (!hasUsageAccess(this)) {
-            ServiceLog.add(this, "bank pause: usage access is gone, resuming")
-            resume(hold = false)
-            return
-        }
-        val fronts = BankPause.frontApps(this, saved.startedAtMs)
-        if (fronts == null) {
-            readFailures++
-            if (readFailures >= PauseClock.MAX_READ_FAILURES) {
-                ServiceLog.add(this, "bank pause: the usage history cannot be read, resuming")
-                resume(hold = false)
+        if (pollInFlight) return
+        pollInFlight = true
+        val fromMs = pollCursorMs.coerceAtLeast(saved.startedAtMs)
+        runCatching {
+            pollExecutor.execute {
+                // Without usage access the history reads as empty, which would hold the pause forever.
+                val usageAllowed = hasUsageAccess(this)
+                val queryNowMs = System.currentTimeMillis()
+                val fronts = if (usageAllowed) BankPause.frontApps(this, fromMs) else null
+                handler.post {
+                    pollInFlight = false
+                    if (!polling || pause != saved || resumeStartedAt != 0L) return@post
+                    if (!usageAllowed) {
+                        ServiceLog.add(this, "bank pause: usage access is gone, resuming")
+                        resume(hold = false)
+                        return@post
+                    }
+                    if (fronts == null) {
+                        readFailures++
+                        if (readFailures >= PauseClock.MAX_READ_FAILURES) {
+                            ServiceLog.add(this, "bank pause: the usage history cannot be read, resuming")
+                            resume(hold = false)
+                        }
+                        return@post
+                    }
+                    readFailures = 0
+                    clockState = PauseClock.advance(clockState, saved.picked, fronts)
+                    val newestEventMs = fronts.maxOfOrNull { it.atMs }
+                    pollCursorMs = maxOf(
+                        saved.startedAtMs,
+                        newestEventMs ?: (queryNowMs - CURSOR_OVERLAP_MS),
+                    )
+                    if (PauseClock.shouldResume(clockState, System.currentTimeMillis())) {
+                        ServiceLog.add(this, "bank pause: left ${saved.packageName}, resuming")
+                        resume(hold = false)
+                    }
+                }
             }
-            return
-        }
-        readFailures = 0
-        if (PauseClock.shouldResume(saved.picked, fronts, System.currentTimeMillis())) {
-            ServiceLog.add(this, "bank pause: left ${saved.packageName}, resuming")
-            resume(hold = false)
-        }
+        }.onFailure { pollInFlight = false }
     }
 
     private fun resume(hold: Boolean) {
@@ -234,6 +265,7 @@ class BankPauseWatcher : Service() {
         const val NOTIFICATION_ID = 7
         const val FAILED_ID = 8
         const val POLL_MS = 1_000L
+        const val CURSOR_OVERLAP_MS = 250L
         const val RETRY_AFTER_MS = 4_000L
         const val MAX_RESUME_ATTEMPTS = 3
     }

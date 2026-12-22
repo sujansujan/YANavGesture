@@ -204,4 +204,30 @@ class FluidBubbleTest {
         assertEquals(0f, motion.rise.value, 0f)
         assertFalse(motion.settled)
     }
+
+    @Test
+    fun `shapeInto matches shape across nested, straight, and leaning frames with one buffer`() {
+        val buf = FluidBubble.ShapeBuffer()
+        val cases = listOf(
+            Triple(0f, 0f, 1f),
+            Triple(10f, 3f, 2.5f),
+            Triple(56f, 0f, 2.5f),
+            Triple(56f, 12f, 3f),
+            Triple(80f, -15f, 1f),
+        )
+        for ((rise, lean, density) in cases) {
+            val expected = FluidBubble.shape(rise, lean, density, overhangPx = density)
+            FluidBubble.shapeInto(rise, lean, density, overhangPx = density, out = buf)
+            assertEquals(expected.headX, buf.headX, 0f)
+            assertEquals(expected.headY, buf.headY, 0f)
+            assertEquals(expected.headRadius, buf.headRadius, 0f)
+            assertEquals(expected.neck != null, buf.hasNeck)
+            val expectedNeck = expected.neck
+            if (expectedNeck != null) {
+                for (i in expectedNeck.indices) {
+                    assertEquals(expectedNeck[i], buf.neck[i], 0f)
+                }
+            }
+        }
+    }
 }

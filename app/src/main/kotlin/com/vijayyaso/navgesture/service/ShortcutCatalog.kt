@@ -68,19 +68,86 @@ object ShortcutCatalog {
     var lastFailure: String? = null
         private set
 
-    /** The picker's list for [packages], with one read of the run-time shortcuts for them all. */
+    private class CachedRuntime(
+        val entries: List<ShortcutEntry>,
+        val withRuntime: Boolean,
+        val cachedAtNanos: Long,
+    )
+
+    private val staticCache = java.util.concurrent.ConcurrentHashMap<String, List<ShortcutEntry>>()
+    private val runtimeCache = java.util.concurrent.ConcurrentHashMap<String, CachedRuntime>()
+
+    /** Clears cached shortcuts for one package (for example after an app update or uninstall). */
+    fun invalidatePackage(packageName: String) {
+        staticCache.remove(packageName)
+        runtimeCache.remove(packageName)
+    }
+
+    /** Clears all cached shortcuts. */
+    fun clearCache() {
+        staticCache.clear()
+        runtimeCache.clear()
+    }
+
+    /** The picker's list for [packages], with one bulk static query and one runtime read for all. */
     fun forPackages(context: Context, packages: List<String>): Pair<RuntimeAccess, Map<String, List<ShortcutEntry>>> {
+        val packageSet = packages.toSet()
+        val staticByPackage = StaticShortcuts.forPackages(context, packageSet)
         val runtime = RuntimeShortcuts.readAll(context)
+        val now = System.nanoTime()
+        for (name in packageSet) {
+            staticCache[name] = staticByPackage[name].orEmpty()
+            if (runtime.access == RuntimeAccess.READY) {
+                runtimeCache[name] = CachedRuntime(
+                    entries = runtime.byPackage[name].orEmpty(),
+                    withRuntime = true,
+                    cachedAtNanos = now,
+                )
+            }
+        }
         val merged = packages.associateWith { name ->
-            merge(StaticShortcuts.forPackage(context, name), runtime.byPackage[name].orEmpty())
+            merge(staticByPackage[name].orEmpty(), runtime.byPackage[name].orEmpty())
         }.filterValues { it.isNotEmpty() }
         return runtime.access to merged
     }
 
-    /** The shortcut a corner stored, read again so an app update is followed; null if gone. */
-    fun find(context: Context, packageName: String, shortcutId: String): ShortcutEntry? =
-        StaticShortcuts.forPackage(context, packageName).firstOrNull { it.id == shortcutId }
-            ?: RuntimeShortcuts.forPackage(context, packageName).firstOrNull { it.id == shortcutId }
+    /**
+     * The shortcut a slot stored; null if gone. Uses the in-memory cache so gesture launches skip
+     * `dumpsys shortcut` (100x+ faster), refreshing on [forceRefresh], permission change, or TTL.
+     */
+    fun find(
+        context: Context,
+        packageName: String,
+        shortcutId: String,
+        forceRefresh: Boolean = false,
+    ): ShortcutEntry? {
+        val fixed = if (forceRefresh) {
+            StaticShortcuts.forPackage(context, packageName).also { staticCache[packageName] = it }
+        } else {
+            staticCache[packageName]
+                ?: StaticShortcuts.forPackage(context, packageName).also { staticCache[packageName] = it }
+        }
+        fixed.firstOrNull { it.id == shortcutId }?.let { return it }
+
+        val canReadRuntime = RuntimeShortcuts.canRead(context)
+        val now = System.nanoTime()
+        if (!forceRefresh) {
+            val cached = runtimeCache[packageName]
+            if (cached != null &&
+                cached.withRuntime == canReadRuntime &&
+                now - cached.cachedAtNanos < RUNTIME_CACHE_TTL_NANOS
+            ) {
+                return cached.entries.firstOrNull { it.id == shortcutId }
+            }
+        }
+        val runtimeEntries = RuntimeShortcuts.forPackage(context, packageName)
+        runtimeCache[packageName] = CachedRuntime(
+            entries = runtimeEntries,
+            withRuntime = canReadRuntime,
+            cachedAtNanos = now,
+        )
+        return runtimeEntries.firstOrNull { it.id == shortcutId }
+    }
 
     fun launch(context: Context, shortcut: ShortcutEntry): Boolean = runCatching {
         // A fresh copy, so the stored intents keep their flags for the next launch.
@@ -143,4 +210,5 @@ object ShortcutCatalog {
     }
 
     private const val TAG = "NavGesture"
+    private const val RUNTIME_CACHE_TTL_NANOS = 10L * 60L * 1_000_000_000L
 }

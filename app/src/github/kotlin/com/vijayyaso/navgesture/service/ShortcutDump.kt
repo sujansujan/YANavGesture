@@ -66,24 +66,44 @@ object ShortcutDump {
             block?.finish(section)?.let { result += it }
             block = null
         }
-        text.lineSequence().forEach { raw ->
-            val line = raw.trim()
-            val header = PACKAGE_HEADER.matchEntire(line)
-            when {
-                header != null -> {
+        val length = text.length
+        var lineStart = 0
+        while (lineStart < length) {
+            var lineEnd = text.indexOf('\n', lineStart)
+            if (lineEnd < 0) lineEnd = length
+            var start = lineStart
+            var end = lineEnd
+            while (start < end && text[start] <= ' ') start++
+            while (end > start && text[end - 1] <= ' ') end--
+            lineStart = lineEnd + 1
+            if (start >= end) continue
+
+            if (text.regionMatches(start, PACKAGE_PREFIX, 0, PACKAGE_PREFIX.length)) {
+                val line = text.substring(start, end)
+                val header = PACKAGE_HEADER.matchEntire(line)
+                if (header != null) {
                     flush()
                     section = header.groupValues[1]
+                    continue
                 }
-                line.startsWith(BLOCK_START) -> {
-                    flush()
-                    block = Block(line.removePrefix(BLOCK_START))
-                }
-                else -> block?.let { current ->
-                    FIELDS.firstOrNull { line.startsWith("$it=") }?.let { key ->
-                        current.fields.putIfAbsent(key, line.substring(key.length + 1))
-                    }
+            }
+            if (text.regionMatches(start, BLOCK_START, 0, BLOCK_START.length)) {
+                flush()
+                block = Block(text.substring(start + BLOCK_START.length, end))
+                continue
+            }
+            val current = block ?: continue
+            when {
+                text.regionMatches(start, FIELD_PACKAGE_NAME, 0, FIELD_PACKAGE_NAME.length) ->
+                    current.fields.putIfAbsent("packageName", text.substring(start + FIELD_PACKAGE_NAME.length, end))
+                text.regionMatches(start, FIELD_SHORT_LABEL, 0, FIELD_SHORT_LABEL.length) ->
+                    current.fields.putIfAbsent("shortLabel", text.substring(start + FIELD_SHORT_LABEL.length, end))
+                text.regionMatches(start, FIELD_INTENTS, 0, FIELD_INTENTS.length) ->
+                    current.fields.putIfAbsent("intents", text.substring(start + FIELD_INTENTS.length, end))
+                text.regionMatches(start, FIELD_ICON_RES, 0, FIELD_ICON_RES.length) -> {
+                    current.fields.putIfAbsent("iconRes", text.substring(start + FIELD_ICON_RES.length, end))
                     // iconRes is the block's last field (toDumpString's internal data).
-                    if (line.startsWith("iconRes=")) flush()
+                    flush()
                 }
             }
         }
@@ -224,9 +244,13 @@ object ShortcutDump {
     /** Disabled, restored-but-not-installed, or stripped of its intents. */
     private const val HIDDEN = FLAG_DISABLED or FLAG_SHADOW or FLAG_KEY_FIELDS_ONLY
 
+    private const val PACKAGE_PREFIX = "Package: "
     private val PACKAGE_HEADER = Regex("""Package: (\S+)\s+UID: \d+""")
     private const val BLOCK_START = "ShortcutInfo {id="
-    private val FIELDS = listOf("packageName", "shortLabel", "intents", "iconRes")
+    private const val FIELD_PACKAGE_NAME = "packageName="
+    private const val FIELD_SHORT_LABEL = "shortLabel="
+    private const val FIELD_INTENTS = "intents="
+    private const val FIELD_ICON_RES = "iconRes="
     private const val INTENT_START = "Intent { "
     private const val INTENT_END = " }/"
     private const val BUNDLE_START = "PersistableBundle[{"

@@ -60,6 +60,9 @@ import kotlin.math.sin
  */
 object Metaball {
 
+    /** Number of floats written for one neck outline (11 x/y pairs). */
+    const val NECK_FLOATS = 22
+
     /**
      * The neck outline, or null when the circles are too nested to join. As 22 floats:
      * `moveTo(0,1)`, `lineTo(2,3)`, `cubicTo(4..9)`, `lineTo(10,11)` (top centre),
@@ -76,11 +79,39 @@ object Metaball {
         handleRate: Float,
         footDrop: Float,
     ): FloatArray? {
+        val out = FloatArray(NECK_FLOATS)
+        return if (
+            neckInto(
+                bottomX, bottomY, bottomRadius,
+                topX, topY, topRadius,
+                edgeY, riseDistance, topSpread, bottomStartSpread, bottomEndSpread, handleRate, footDrop,
+                out,
+            )
+        ) {
+            out
+        } else {
+            null
+        }
+    }
+
+    /** Zero-allocation variant of [neck] writing all 22 floats into [out]. Returns false when nested. */
+    fun neckInto(
+        bottomX: Float, bottomY: Float, bottomRadius: Float,
+        topX: Float, topY: Float, topRadius: Float,
+        edgeY: Float,
+        riseDistance: Float,
+        topSpread: Float,
+        bottomStartSpread: Float,
+        bottomEndSpread: Float,
+        handleRate: Float,
+        footDrop: Float,
+        out: FloatArray,
+    ): Boolean {
         val r1 = bottomRadius
         val r2 = topRadius
-        if (r1 <= 0f || r2 <= 0f) return null
+        if (r1 <= 0f || r2 <= 0f) return false
         val d = hypot(bottomX - topX, bottomY - topY)
-        if (d <= abs(r1 - r2)) return null
+        if (d <= abs(r1 - r2)) return false
 
         val riseRatio = (max(0f, edgeY - (topY - r2)) / riseDistance).coerceAtMost(1f)
 
@@ -123,18 +154,28 @@ object Metaball {
         val f1aY = p1aY - lift
         val f1bY = p1bY - lift
 
-        return floatArrayOf(
-            p1aX, f1aY + footDrop,
-            p1aX, f1aY,
-            p1aX + cos(angle1a - half) * h1, f1aY + sin(angle1a - half) * h1,
-            p2aX + cos(angle2a + half) * h2, p2aY + sin(angle2a + half) * h2,
-            p2aX, p2aY,
-            topX, topY,
-            p2bX, p2bY,
-            p2bX + cos(angle2b - half) * h2, p2bY + sin(angle2b - half) * h2,
-            p1bX + cos(angle1b + half) * h1, f1bY + sin(angle1b + half) * h1,
-            p1bX, f1bY,
-            p1bX, f1bY + footDrop,
-        )
+        out[0] = p1aX
+        out[1] = f1aY + footDrop
+        out[2] = p1aX
+        out[3] = f1aY
+        out[4] = p1aX + cos(angle1a - half) * h1
+        out[5] = f1aY + sin(angle1a - half) * h1
+        out[6] = p2aX + cos(angle2a + half) * h2
+        out[7] = p2aY + sin(angle2a + half) * h2
+        out[8] = p2aX
+        out[9] = p2aY
+        out[10] = topX
+        out[11] = topY
+        out[12] = p2bX
+        out[13] = p2bY
+        out[14] = p2bX + cos(angle2b - half) * h2
+        out[15] = p2bY + sin(angle2b - half) * h2
+        out[16] = p1bX + cos(angle1b + half) * h1
+        out[17] = f1bY + sin(angle1b + half) * h1
+        out[18] = p1bX
+        out[19] = f1bY
+        out[20] = p1bX
+        out[21] = f1bY + footDrop
+        return true
     }
 }

@@ -35,6 +35,39 @@ import org.xmlpull.v1.XmlPullParser
  */
 object StaticShortcuts {
 
+    /**
+     * Every usable shortcut across [packages] in one bulk PackageManager query instead of one IPC
+     * per installed app.
+     */
+    fun forPackages(context: Context, packages: Set<String>): Map<String, List<ShortcutEntry>> {
+        if (packages.isEmpty()) return emptyMap()
+        val manager = context.packageManager
+        val launcherActivities = runCatching {
+            manager.queryIntentActivities(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
+                PackageManager.GET_META_DATA,
+            )
+        }.getOrDefault(emptyList())
+        val byPackage = LinkedHashMap<String, LinkedHashMap<String, ShortcutEntry>>()
+        val parsedXml = HashSet<Pair<String, Int>>()
+        for (resolve in launcherActivities) {
+            val activity = resolve.activityInfo ?: continue
+            val packageName = activity.packageName ?: continue
+            if (packageName !in packages) continue
+            val xmlRes = activity.metaData?.getInt(META_DATA, 0) ?: 0
+            if (xmlRes == 0 || !parsedXml.add(packageName to xmlRes)) continue
+            runCatching {
+                val resources = manager.getResourcesForApplication(activity.applicationInfo)
+                val entries = parse(resources, xmlRes, packageName).filter { ShortcutCatalog.usable(manager, it) }
+                if (entries.isNotEmpty()) {
+                    val found = byPackage.getOrPut(packageName) { LinkedHashMap() }
+                    entries.forEach { found.putIfAbsent(it.id, it) }
+                }
+            }.onFailure { Log.w(TAG, "shortcuts of $packageName unreadable", it) }
+        }
+        return byPackage.mapValues { (_, entries) -> entries.values.toList() }
+    }
+
     /** Every usable shortcut of [packageName]; empty if the app has none or cannot be read. */
     fun forPackage(context: Context, packageName: String): List<ShortcutEntry> {
         val manager = context.packageManager
@@ -45,9 +78,10 @@ object StaticShortcuts {
             )
         }.getOrDefault(emptyList())
         val found = LinkedHashMap<String, ShortcutEntry>()
+        val parsedXml = HashSet<Int>()
         launcherActivities.mapNotNull { it.activityInfo }.forEach { activity ->
             val xmlRes = activity.metaData?.getInt(META_DATA, 0) ?: 0
-            if (xmlRes == 0) return@forEach
+            if (xmlRes == 0 || !parsedXml.add(xmlRes)) return@forEach
             runCatching {
                 val resources = manager.getResourcesForApplication(activity.applicationInfo)
                 parse(resources, xmlRes, packageName)

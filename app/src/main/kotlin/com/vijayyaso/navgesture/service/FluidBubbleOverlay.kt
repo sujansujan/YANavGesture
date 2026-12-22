@@ -169,10 +169,11 @@ internal class FluidBubbleOverlay(
 
     /** Immediate: a replay must never land under a visible window. */
     fun hide() {
+        val wasActive = shown || hasOrigin || disarmed || view.isActive
         shown = false
         hasOrigin = false
         disarmed = false
-        view.reset()
+        if (wasActive) view.reset()
         setWindowVisible(false)
     }
 
@@ -224,13 +225,18 @@ internal class FluidBubbleOverlay(
         private val overhangPx = density
 
         private val motion = BubbleMotion()
+        private val dropBuffer = FluidBubble.ShapeBuffer()
 
         private var glyph = ActionIcon.NONE
         private var actionBitmap: Bitmap? = null
-        private var actionLabel: String? = null
+        private var rawLabel: String? = null
+        private var fittedLabel: String? = null
+        private var fittedLabelWidth: Float = 0f
         private var running = false
         private var lastFrameNanos = 0L
         private var onSettled: (() -> Unit)? = null
+
+        val isActive: Boolean get() = running || motion.rise.value >= MIN_DRAWN_PX
 
         // One stored callback: a stopped bubble can take its pending frame back, and no frame
         // makes a new object. Its time is the display's own frame time, even at 120 Hz.
@@ -238,7 +244,6 @@ internal class FluidBubbleOverlay(
         private val frameCallback = Choreographer.FrameCallback(::frame)
 
         private val shape = Path()
-        private val head = Path()
         private val clipPath = Path()
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillColor }
         private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -255,6 +260,8 @@ internal class FluidBubbleOverlay(
             textSize = LABEL_TEXT_DP * density
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
+        private val labelAscent = labelText.fontMetrics.ascent
+        private val labelTextHeight = labelText.fontMetrics.descent - labelAscent
         private val iconPath = Path()
         private val box = RectF()
         private val pillBox = RectF()
@@ -275,7 +282,23 @@ internal class FluidBubbleOverlay(
         fun setAction(action: SwipeAction, bitmap: Bitmap?, label: String?) {
             glyph = action.icon
             actionBitmap = bitmap
-            actionLabel = label?.takeIf { it.isNotBlank() }
+            val clean = label?.takeIf { it.isNotBlank() }
+            if (clean != rawLabel) {
+                rawLabel = clean
+                if (showLabel && clean != null) {
+                    val ellipsized = TextUtils.ellipsize(
+                        clean,
+                        labelText,
+                        LABEL_MAX_TEXT_DP * density,
+                        TextUtils.TruncateAt.END,
+                    ).toString()
+                    fittedLabel = ellipsized
+                    fittedLabelWidth = labelText.measureText(ellipsized)
+                } else {
+                    fittedLabel = null
+                    fittedLabelWidth = 0f
+                }
+            }
             invalidate()
         }
 
@@ -333,14 +356,21 @@ internal class FluidBubbleOverlay(
             val r = motion.rise.value.coerceAtLeast(0f)
             if (r < MIN_DRAWN_PX) return
             val base = motion.baseAlong.value
-            val drop = FluidBubble.shape(r, FluidBubble.lean(motion.along.value, base, density), density, overhangPx)
+            FluidBubble.shapeInto(
+                r,
+                FluidBubble.lean(motion.along.value, base, density),
+                density,
+                overhangPx,
+                dropBuffer,
+            )
 
             // Local (x along, y into the edge) to view coordinates.
             fun vx(lx: Float, ly: Float) = x(base + lx, -ly)
             fun vy(lx: Float, ly: Float) = y(base + lx, -ly)
 
-            shape.rewind()
-            drop.neck?.let { n ->
+            if (dropBuffer.hasNeck) {
+                val n = dropBuffer.neck
+                shape.rewind()
                 shape.moveTo(vx(n[0], n[1]), vy(n[0], n[1]))
                 shape.lineTo(vx(n[2], n[3]), vy(n[2], n[3]))
                 shape.cubicTo(vx(n[4], n[5]), vy(n[4], n[5]), vx(n[6], n[7]), vy(n[6], n[7]), vx(n[8], n[9]), vy(n[8], n[9]))
@@ -349,18 +379,16 @@ internal class FluidBubbleOverlay(
                 shape.cubicTo(vx(n[14], n[15]), vy(n[14], n[15]), vx(n[16], n[17]), vy(n[16], n[17]), vx(n[18], n[19]), vy(n[18], n[19]))
                 shape.lineTo(vx(n[20], n[21]), vy(n[20], n[21]))
                 shape.close()
+                canvas.drawPath(shape, fill)
             }
-            head.rewind()
-            val headX = vx(drop.headX, drop.headY)
-            val headY = vy(drop.headX, drop.headY)
-            head.addCircle(headX, headY, drop.headRadius, Path.Direction.CW)
+            val headX = vx(dropBuffer.headX, dropBuffer.headY)
+            val headY = vy(dropBuffer.headX, dropBuffer.headY)
             // Filled separately, never merged: Path.op(UNION) came back empty on some frames on
-            // the phone, so the drop vanished for a frame mid-hold. Both are solid black, so
+            // the phone, so the drop vanished for a frame mid-hold. Both are solid fill, so
             // the overlap shows no seam.
-            canvas.drawPath(shape, fill)
-            canvas.drawPath(head, fill)
-            drawIcon(canvas, headX, headY, drop.headRadius * (r / (2 * drop.headRadius)).coerceIn(0f, 1f))
-            if (showLabel) drawLabel(canvas, headX, headY, drop.headRadius)
+            canvas.drawCircle(headX, headY, dropBuffer.headRadius, fill)
+            drawIcon(canvas, headX, headY, dropBuffer.headRadius * (r / (2 * dropBuffer.headRadius)).coerceIn(0f, 1f))
+            if (showLabel) drawLabel(canvas, headX, headY, dropBuffer.headRadius)
         }
 
         // Edge-relative (along, rise) to view x and y.
@@ -591,19 +619,14 @@ internal class FluidBubbleOverlay(
         }
 
         private fun drawLabel(canvas: Canvas, headX: Float, headY: Float, headRadius: Float) {
-            val raw = actionLabel ?: return
+            val text = fittedLabel ?: return
             val alpha = motion.iconAlpha.value.coerceIn(0f, 1f)
             if (alpha <= 0.05f || glyph == ActionIcon.NONE) return
             val padH = LABEL_PAD_H_DP * density
             val padV = LABEL_PAD_V_DP * density
             val gap = LABEL_GAP_DP * density
-            val maxTextWidth = LABEL_MAX_TEXT_DP * density
-            val text = TextUtils.ellipsize(raw, labelText, maxTextWidth, TextUtils.TruncateAt.END).toString()
-            val textWidth = labelText.measureText(text)
-            val fm = labelText.fontMetrics
-            val textHeight = fm.descent - fm.ascent
-            val pillW = textWidth + padH * 2f
-            val pillH = textHeight + padV * 2f
+            val pillW = fittedLabelWidth + padH * 2f
+            val pillH = labelTextHeight + padV * 2f
             val margin = 4f * density
 
             val left: Float
@@ -627,7 +650,7 @@ internal class FluidBubbleOverlay(
             labelText.alpha = (alpha * 255f).toInt()
             val radius = pillH / 2f
             canvas.drawRoundRect(pillBox, radius, radius, labelFill)
-            val baseline = top + padV - fm.ascent
+            val baseline = top + padV - labelAscent
             canvas.drawText(text, left + padH, baseline, labelText)
         }
 

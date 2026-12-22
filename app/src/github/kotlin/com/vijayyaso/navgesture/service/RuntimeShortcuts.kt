@@ -83,6 +83,10 @@ internal object RuntimeShortcuts {
         }.onFailure { Log.w(TAG, "shortcuts of $packageName unreadable", it) }.getOrDefault(emptyList())
     }
 
+    /** Whether runtime shortcuts can currently be read (permissions granted + usage access on). */
+    fun canRead(context: Context): Boolean =
+        granted(context) && com.vijayyaso.navgesture.ui.hasUsageAccess(context)
+
     private fun granted(context: Context): Boolean =
         context.checkSelfPermission(Manifest.permission.DUMP) == PackageManager.PERMISSION_GRANTED &&
             context.checkSelfPermission(Manifest.permission.PACKAGE_USAGE_STATS) == PackageManager.PERMISSION_GRANTED

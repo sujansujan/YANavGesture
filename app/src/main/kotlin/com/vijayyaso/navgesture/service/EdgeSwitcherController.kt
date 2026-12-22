@@ -68,7 +68,8 @@ internal class EdgeSwitcherController(
     private val context = switcher.context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val handler = Handler(Looper.getMainLooper())
-    private val icons = LruCache<String, Drawable>(24)
+    private val icons = LruCache<String, Drawable>(32)
+    private val labels = LruCache<String, String>(48)
     private var load: Job? = null
     private var generation = 0L
     /** True when this list shows recent apps; false when it shows favourites. */
@@ -291,16 +292,23 @@ internal class EdgeSwitcherController(
                     val homes = switcher.homePackages()
                     fun resolve(packages: List<String>) = packages.distinct().mapNotNull { packageName ->
                         runCatching {
+                            val cachedIcon = icons.get(packageName)
+                            val cachedLabel = labels.get(packageName)
+                            if (cachedIcon != null && cachedLabel != null) {
+                                return@mapNotNull PanelApp(packageName, cachedLabel, cachedIcon)
+                            }
                             val info = manager.getApplicationInfo(packageName, 0)
-                            val icon = icons.get(packageName) ?: manager.getApplicationIcon(info).also {
+                            val icon = cachedIcon ?: manager.getApplicationIcon(info).also {
                                 icons.put(packageName, it)
                             }
-                            PanelApp(packageName, manager.getApplicationLabel(info).toString(), icon)
+                            val label = cachedLabel ?: manager.getApplicationLabel(info).toString().also {
+                                labels.put(packageName, it)
+                            }
+                            PanelApp(packageName, label, icon)
                         }.getOrNull()
                     }
                     val favouriteNow = FavouriteList.usable(savedFavourites) {
-                        it != context.packageName && it !in homes &&
-                            manager.getLaunchIntentForPackage(it) != null
+                        it != context.packageName && it !in homes && switcher.isLaunchable(it)
                     }
                     val recentList = switcher.recentApps()
                     val recentPanel = resolve(recentList.packages)

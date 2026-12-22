@@ -38,30 +38,50 @@ internal object PauseClock {
     /** Read failures in a row that end the pause anyway, so a broken read never strands it. */
     const val MAX_READ_FAILURES = 5
 
-    /** True once the front app has been outside [picked] for [awayMs]. Events in any order. */
-    fun shouldResume(
-        picked: Set<String>,
-        fronts: List<FrontApp>,
-        nowMs: Long,
-        awayMs: Long = AWAY_MS,
-    ): Boolean {
-        val since = awaySince(picked, fronts) ?: return false
-        return nowMs - since >= awayMs
-    }
+    /** Incremental state carried across 1-second polls so old usage events are never re-read. */
+    data class State(val awaySinceMs: Long? = null)
 
-    /** True if any app outside [picked] came to the front, which ends a Resume-now hold. */
-    fun leftPicked(picked: Set<String>, fronts: List<FrontApp>): Boolean =
-        fronts.any { it.packageName !in picked }
-
-    private fun awaySince(picked: Set<String>, fronts: List<FrontApp>): Long? {
-        var since: Long? = null
-        for (front in fronts.sortedBy { it.atMs }) {
+    /** Advances [state] with newly observed foreground events (in any order). */
+    fun advance(state: State, picked: Set<String>, fronts: List<FrontApp>): State {
+        if (fronts.isEmpty()) return state
+        val ordered = if (fronts.size <= 1 || isSortedByTime(fronts)) {
+            fronts
+        } else {
+            fronts.sortedBy { it.atMs }
+        }
+        var since = state.awaySinceMs
+        for (front in ordered) {
             since = when {
                 front.packageName in picked -> null
                 since == null -> front.atMs
                 else -> since
             }
         }
-        return since
+        return State(since)
+    }
+
+    /** True once [state] has been outside the picked set for at least [awayMs]. */
+    fun shouldResume(state: State, nowMs: Long, awayMs: Long = AWAY_MS): Boolean {
+        val since = state.awaySinceMs ?: return false
+        return nowMs - since >= awayMs
+    }
+
+    /** True once the front app has been outside [picked] for [awayMs]. Events in any order. */
+    fun shouldResume(
+        picked: Set<String>,
+        fronts: List<FrontApp>,
+        nowMs: Long,
+        awayMs: Long = AWAY_MS,
+    ): Boolean = shouldResume(advance(State(), picked, fronts), nowMs, awayMs)
+
+    /** True if any app outside [picked] came to the front, which ends a Resume-now hold. */
+    fun leftPicked(picked: Set<String>, fronts: List<FrontApp>): Boolean =
+        fronts.any { it.packageName !in picked }
+
+    private fun isSortedByTime(fronts: List<FrontApp>): Boolean {
+        for (i in 1 until fronts.size) {
+            if (fronts[i].atMs < fronts[i - 1].atMs) return false
+        }
+        return true
     }
 }

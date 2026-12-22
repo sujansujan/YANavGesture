@@ -58,4 +58,28 @@ class MetaballTest {
         val n = requireNotNull(neck(-40f))
         assertTrue(n[2] > n[8])
     }
+
+    @Test
+    fun `neckInto matches neck bit-for-bit across frames using a reused buffer`() {
+        val buffer = FloatArray(Metaball.NECK_FLOATS)
+        for (topY in listOf(-10f, -25f, -40f, -56f)) {
+            val expected = requireNotNull(neck(topY))
+            val wrote = Metaball.neckInto(
+                bottomX = 0f, bottomY = 40f, bottomRadius = 40f,
+                topX = 0f, topY = topY, topRadius = 16f,
+                edgeY = 0f, riseDistance = 12f,
+                topSpread = 0.6f, bottomStartSpread = 0.9f, bottomEndSpread = 0.7f,
+                handleRate = 2.4f, footDrop = 1f,
+                out = buffer,
+            )
+            assertTrue(wrote)
+            for (i in 0 until Metaball.NECK_FLOATS) {
+                assertEquals(expected[i], buffer[i], 0f)
+            }
+        }
+        val nested = Metaball.neckInto(
+            0f, 0f, 40f, 0f, 5f, 16f, 0f, 12f, 0.6f, 0.9f, 0.7f, 2.4f, 1f, buffer,
+        )
+        assertTrue(!nested)
+    }
 }

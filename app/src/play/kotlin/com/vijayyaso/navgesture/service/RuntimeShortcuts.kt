@@ -27,5 +27,7 @@ internal object RuntimeShortcuts {
 
     fun readAll(context: Context): RuntimeRead = RuntimeRead(RuntimeAccess.NOT_IN_BUILD, emptyMap())
 
+    fun canRead(context: Context): Boolean = false
+
     fun forPackage(context: Context, packageName: String): List<ShortcutEntry> = emptyList()
 }

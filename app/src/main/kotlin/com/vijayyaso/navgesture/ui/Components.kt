@@ -145,14 +145,52 @@ internal fun SettingsGroup(
     Column(modifier = modifier.fillMaxWidth()) {
         if (title != null) SectionHeader(title) else Spacer(Modifier.size(12.dp))
         DividedCard(content)
-        footer?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp),
-            )
-        }
+        footer?.let { SectionFooter(it) }
+    }
+}
+
+@Composable
+internal fun SectionFooter(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp),
+    )
+}
+
+/** One row inside a lazy-rendered grouped card, matching [SettingsGroup]'s rounded card and hairline divider. */
+@Composable
+internal fun LazyCardSlot(
+    first: Boolean,
+    last: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val lineColor = MaterialTheme.colorScheme.outlineVariant
+    val shape = when {
+        first && last -> CardShape
+        first -> RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+        last -> RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
+        else -> RoundedCornerShape(0.dp)
+    }
+    Box(
+        modifier = modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .drawWithContent {
+                drawContent()
+                if (!last) {
+                    val inset = 16.dp.toPx()
+                    val stroke = 0.5.dp.toPx().coerceAtLeast(1f)
+                    val y = size.height - stroke / 2f
+                    drawLine(lineColor, Offset(inset, y), Offset(size.width, y), stroke)
+                }
+            },
+    ) {
+        content()
     }
 }
 

@@ -75,11 +75,20 @@ object FluidBubble {
         val headRadius: Float,
     )
 
-    fun shape(risePx: Float, leanPx: Float, density: Float, overhangPx: Float): Shape {
+    /** Reusable per-view buffer so 120 Hz frames allocate zero arrays or objects in `onDraw`. */
+    class ShapeBuffer {
+        val neck: FloatArray = FloatArray(Metaball.NECK_FLOATS)
+        var hasNeck: Boolean = false
+        var headX: Float = 0f
+        var headY: Float = 0f
+        var headRadius: Float = 0f
+    }
+
+    fun shapeInto(risePx: Float, leanPx: Float, density: Float, overhangPx: Float, out: ShapeBuffer) {
         val headRadius = HEAD_RADIUS_DP * density
         val baseRadius = BASE_RADIUS_DP * density
         val headY = -(risePx - headRadius)
-        val neck = Metaball.neck(
+        val hasNeck = Metaball.neckInto(
             bottomX = 0f, bottomY = baseRadius, bottomRadius = baseRadius,
             topX = 0f, topY = headY, topRadius = headRadius,
             edgeY = 0f,
@@ -89,16 +98,29 @@ object FluidBubble {
             bottomEndSpread = BOTTOM_END_SPREAD,
             handleRate = HANDLE_RATE,
             footDrop = overhangPx,
+            out = out.neck,
         )
         // The head moves as a solid ball; the neck under it bends, more the higher it is.
-        val headBottom = max(1f, risePx - 2 * headRadius)
-        neck?.let {
-            for (i in it.indices step 2) {
-                val height = -it[i + 1]
-                it[i] += leanPx * (height / headBottom).coerceIn(0f, 1f)
+        if (hasNeck) {
+            val headBottom = max(1f, risePx - 2 * headRadius)
+            val neck = out.neck
+            var i = 0
+            while (i < Metaball.NECK_FLOATS) {
+                val height = -neck[i + 1]
+                neck[i] += leanPx * (height / headBottom).coerceIn(0f, 1f)
+                i += 2
             }
         }
-        return Shape(neck, leanPx, headY, headRadius)
+        out.hasNeck = hasNeck
+        out.headX = leanPx
+        out.headY = headY
+        out.headRadius = headRadius
+    }
+
+    fun shape(risePx: Float, leanPx: Float, density: Float, overhangPx: Float): Shape {
+        val buf = ShapeBuffer()
+        shapeInto(risePx, leanPx, density, overhangPx, buf)
+        return Shape(if (buf.hasNeck) buf.neck else null, buf.headX, buf.headY, buf.headRadius)
     }
 
     /** How far the head leads its base: their gap along the edge, held to [MAX_LEAN_DP]. */

@@ -27,7 +27,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -52,7 +56,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -62,7 +65,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -77,6 +79,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.vijayyaso.navgesture.BuildConfig
 import com.vijayyaso.navgesture.R
 import com.vijayyaso.navgesture.service.NavGestureAccessibilityService
 import com.vijayyaso.navgesture.gesture.AppListStyle
@@ -148,12 +151,12 @@ internal fun shortcutLabel(shortcut: SwipeAction): String = when (shortcut) {
     SwipeAction.Recents -> stringResource(R.string.corner_recents)
     SwipeAction.PreviousApp -> stringResource(R.string.corner_previous_app)
     is SwipeAction.OpenApp -> {
-        val apps by rememberLaunchableApps(waitForScreen = false)
-        // Null while the list loads; a loaded list without the app means it was removed.
-        val loaded = apps ?: return stringResource(R.string.corner_open_named_app, shortcut.packageName)
-        val label = loaded.firstOrNull { it.packageName == shortcut.packageName }?.label
-            ?: return stringResource(R.string.corner_app_missing)
-        stringResource(R.string.corner_open_named_app, label)
+        val labelState by rememberAppLabel(shortcut.packageName)
+        when (val state = labelState) {
+            AppLabelState.Loading -> stringResource(R.string.corner_open_named_app, shortcut.packageName)
+            AppLabelState.Missing -> stringResource(R.string.corner_app_missing)
+            is AppLabelState.Found -> stringResource(R.string.corner_open_named_app, state.label)
+        }
     }
     is SwipeAction.AppShortcut -> appShortcutLabel(shortcut)
     is SwipeAction.AppActivity -> appActivityLabel(shortcut)
@@ -193,10 +196,12 @@ private fun appShortcutLabel(shortcut: SwipeAction.AppShortcut): String {
     return stringResource(R.string.corner_app_shortcut_named, loaded[0], loaded[1])
 }
 
-private fun appLabel(context: Context, packageName: String): String = runCatching {
-    val manager = context.packageManager
-    manager.getApplicationLabel(manager.getApplicationInfo(packageName, 0)).toString()
-}.getOrDefault(packageName)
+private fun appLabel(context: Context, packageName: String): String =
+    (AppCatalog.resolveLabel(context, packageName) as? AppLabelState.Found)?.label
+        ?: runCatching {
+            val manager = context.packageManager
+            manager.getApplicationLabel(manager.getApplicationInfo(packageName, 0)).toString()
+        }.getOrDefault(packageName)
 
 /**
  * The picker page for one slot, a corner or a swipe: the fixed choices, then a search box over
@@ -206,41 +211,239 @@ private fun appLabel(context: Context, packageName: String): String = runCatchin
 internal fun SwipeActionPickerScreen(slot: SlotId, model: AppModel, onDone: () -> Unit) {
     val context = LocalContext.current
     val current = model.configuration.actionFor(slot)
-    val pick: (SwipeAction) -> Unit = { picked ->
-        model.update { it.withAction(slot, picked) }
-        onDone()
+    val pick: (SwipeAction) -> Unit = remember(model, slot, onDone) {
+        { picked ->
+            model.update { it.withAction(slot, picked) }
+            onDone()
+        }
     }
 
     // The fixed choices keep the order of SwipeAction.fixed, split into three cards.
     val unsupported by NavGestureAccessibilityService.unsupported.collectAsState()
-    val fixed = SwipeAction.offered(unsupported, current).groupBy(::fixedSection)
-    FixedGroup(null, fixed[FixedSection.NOTHING].orEmpty(), current, pick)
-    FixedGroup(stringResource(R.string.corner_section_app_lists), fixed[FixedSection.LISTS].orEmpty(), current, pick)
-    FixedGroup(stringResource(R.string.corner_section_phone_actions), fixed[FixedSection.ACTIONS].orEmpty(), current, pick)
-    // Previous app reads the recent apps, so it says what it needs while access is missing.
-    AnimatedVisibility(visible = !model.usageAccess, enter = BlockEnter, exit = BlockExit) {
-        SettingsGroup(title = stringResource(R.string.corner_previous_app)) {
-            InfoRow(
-                title = stringResource(R.string.label_usage_access),
-                supporting = stringResource(R.string.feature_needs_usage_access),
-                supportingTag = TestTags.USAGE_ACCESS,
-                trailing = {
-                    FilledTonalButton(onClick = { openUsageAccess(context) }) {
-                        Text(stringResource(R.string.action_grant_usage_access))
-                    }
-                },
-            )
-        }
+    val fixed = remember(unsupported, current) {
+        SwipeAction.offered(unsupported, current).groupBy(::fixedSection)
     }
 
     var query by rememberSaveable { mutableStateOf("") }
-    SearchField(query, stringResource(R.string.corner_search_apps)) { query = it }
+    val trimmedQuery = query.trim()
 
     val apps by rememberLaunchableApps()
-    TaskerGroup(query.trim(), current, pick)
-    AppShortcutsGroup(apps, query.trim(), current, pick)
-    AppActivitiesGroup(apps, query.trim(), current, pick)
-    OpenAppGroup(apps, query.trim(), current, pick)
+
+    // Bumped on each return to the app, so access given in Settings or from a computer shows.
+    var shortcutReturns by remember { mutableIntStateOf(0) }
+    val openingShortcuts = remember { booleanArrayOf(true) }
+    LifecycleResumeEffect(Unit) {
+        if (openingShortcuts[0]) openingShortcuts[0] = false else shortcutReturns++
+        onPauseOrDispose { }
+    }
+    val shortcutPage by produceState<ShortcutPage?>(initialValue = null, apps, shortcutReturns) {
+        val loaded = apps ?: return@produceState
+        value = withContext(Dispatchers.IO) {
+            val (access, byPackage) = ShortcutCatalog.forPackages(context, loaded.map { it.packageName })
+            val entries = loaded.mapNotNull { app ->
+                val shortcuts = byPackage[app.packageName] ?: return@mapNotNull null
+                AppShortcuts(app, shortcuts)
+            }
+            ShortcutPage(access, entries)
+        }
+    }
+
+    val chosenShortcutPkg = (current as? SwipeAction.AppShortcut)?.packageName
+    var openShortcuts by remember(chosenShortcutPkg) { mutableStateOf(setOfNotNull(chosenShortcutPkg)) }
+    var closedShortcutsInSearch by remember { mutableStateOf(emptySet<String>()) }
+
+    val chosenActivityPkg = (current as? SwipeAction.AppActivity)?.packageName
+    var openActivities by remember(chosenActivityPkg) { mutableStateOf(setOfNotNull(chosenActivityPkg)) }
+
+    val filteredShortcutApps = remember(shortcutPage, trimmedQuery) {
+        val loaded = shortcutPage ?: return@remember emptyList<AppShortcuts>()
+        loaded.apps.mapNotNull { entry ->
+            val appMatches = entry.app.label.contains(trimmedQuery, ignoreCase = true)
+            val shown = if (trimmedQuery.isEmpty() || appMatches) {
+                entry.shortcuts
+            } else {
+                entry.shortcuts.filter { it.label.contains(trimmedQuery, ignoreCase = true) }
+            }
+            if (shown.isEmpty()) null else AppShortcuts(entry.app, shown)
+        }
+    }
+    val filteredActivityApps = remember(apps, trimmedQuery) {
+        apps?.filter {
+            trimmedQuery.isEmpty() ||
+                it.label.contains(trimmedQuery, ignoreCase = true) ||
+                it.packageName.contains(trimmedQuery, ignoreCase = true)
+        }.orEmpty()
+    }
+    val filteredOpenApps = remember(apps, trimmedQuery) {
+        apps?.filter {
+            trimmedQuery.isEmpty() || it.label.contains(trimmedQuery, ignoreCase = true)
+        }.orEmpty()
+    }
+
+    val hasShortcutHint = shortcutPage != null && !BuildConfig.IS_PLAY &&
+        (shortcutPage!!.access == RuntimeAccess.NEEDS_GRANT || shortcutPage!!.access == RuntimeAccess.NEEDS_USAGE_ACCESS)
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp),
+    ) {
+        item(key = "fixed_groups") {
+            Column {
+                FixedGroup(null, fixed[FixedSection.NOTHING].orEmpty(), current, pick)
+                FixedGroup(stringResource(R.string.corner_section_app_lists), fixed[FixedSection.LISTS].orEmpty(), current, pick)
+                FixedGroup(stringResource(R.string.corner_section_phone_actions), fixed[FixedSection.ACTIONS].orEmpty(), current, pick)
+                // Previous app reads the recent apps, so it says what it needs while access is missing.
+                AnimatedVisibility(visible = !model.usageAccess, enter = BlockEnter, exit = BlockExit) {
+                    SettingsGroup(title = stringResource(R.string.corner_previous_app)) {
+                        InfoRow(
+                            title = stringResource(R.string.label_usage_access),
+                            supporting = stringResource(R.string.feature_needs_usage_access),
+                            supportingTag = TestTags.USAGE_ACCESS,
+                            trailing = {
+                                FilledTonalButton(onClick = { openUsageAccess(context) }) {
+                                    Text(stringResource(R.string.action_grant_usage_access))
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        item(key = "picker_search") {
+            SearchField(query, stringResource(R.string.corner_search_apps)) { query = it }
+        }
+        item(key = "tasker_group") {
+            TaskerGroup(trimmedQuery, current, pick)
+        }
+
+        // --- App shortcuts ---
+        item(key = "shortcuts_header") {
+            SectionHeader(stringResource(R.string.corner_section_app_shortcuts))
+        }
+        val loadedShortcuts = shortcutPage
+        if (loadedShortcuts == null) {
+            item(key = "shortcuts_loading") {
+                LazyCardSlot(first = true, last = true) {
+                    FootNote(stringResource(R.string.switcher_loading))
+                }
+            }
+        } else {
+            if (hasShortcutHint) {
+                item(key = "shortcuts_hint") {
+                    LazyCardSlot(first = true, last = filteredShortcutApps.isEmpty()) {
+                        RuntimeShortcutsHint(loadedShortcuts.access, onGranted = { shortcutReturns++ })
+                    }
+                }
+            }
+            itemsIndexed(
+                filteredShortcutApps,
+                key = { _, entry -> "shortcut_app_${entry.app.packageName}" },
+            ) { index, entry ->
+                val name = entry.app.packageName
+                val searching = trimmedQuery.isNotEmpty()
+                val expanded = if (searching) name !in closedShortcutsInSearch else name in openShortcuts
+                LazyCardSlot(
+                    first = !hasShortcutHint && index == 0,
+                    last = index == filteredShortcutApps.lastIndex,
+                ) {
+                    Column {
+                        AppHeaderRow(entry.app, expanded, TestTags.cornerApp(name)) {
+                            if (searching) {
+                                closedShortcutsInSearch = if (name in closedShortcutsInSearch) {
+                                    closedShortcutsInSearch - name
+                                } else {
+                                    closedShortcutsInSearch + name
+                                }
+                            } else {
+                                openShortcuts = if (name in openShortcuts) openShortcuts - name else openShortcuts + name
+                            }
+                        }
+                        AnimatedVisibility(visible = expanded, enter = BlockEnter, exit = BlockExit) {
+                            Column {
+                                entry.shortcuts.forEach { shortcut ->
+                                    PickRow(
+                                        title = shortcut.label,
+                                        selected = current == SwipeAction.AppShortcut(shortcut.packageName, shortcut.id),
+                                        modifier = Modifier
+                                            .padding(start = 40.dp)
+                                            .testTag(TestTags.cornerShortcut(shortcut.packageName, shortcut.id)),
+                                        leading = { LazyShortcutIcon(shortcut) },
+                                    ) { pick(SwipeAction.AppShortcut(shortcut.packageName, shortcut.id)) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item(key = "shortcuts_footer") {
+            SectionFooter(stringResource(R.string.corner_app_shortcuts_body))
+        }
+
+        // --- App activities ---
+        item(key = "activities_header") {
+            SectionHeader(stringResource(R.string.corner_section_app_activities))
+        }
+        if (apps == null) {
+            item(key = "activities_loading") {
+                LazyCardSlot(first = true, last = true) {
+                    FootNote(stringResource(R.string.switcher_loading))
+                }
+            }
+        } else if (filteredActivityApps.isEmpty()) {
+            item(key = "activities_empty") {
+                LazyCardSlot(first = true, last = true) {
+                    FootNote(stringResource(R.string.apps_no_match))
+                }
+            }
+        } else {
+            itemsIndexed(
+                filteredActivityApps,
+                key = { _, app -> "activity_app_${app.packageName}" },
+            ) { index, app ->
+                val name = app.packageName
+                val expanded = name in openActivities
+                LazyCardSlot(first = index == 0, last = index == filteredActivityApps.lastIndex) {
+                    Column {
+                        AppHeaderRow(app, expanded, tag = "activity_app_$name") {
+                            openActivities = if (name in openActivities) openActivities - name else openActivities + name
+                        }
+                        AnimatedVisibility(visible = expanded, enter = BlockEnter, exit = BlockExit) {
+                            ExpandedAppActivities(app, current, pick)
+                        }
+                    }
+                }
+            }
+        }
+        item(key = "activities_footer") {
+            SectionFooter(stringResource(R.string.corner_app_activities_body))
+        }
+
+        // --- Open app ---
+        item(key = "open_app_header") {
+            SectionHeader(stringResource(R.string.corner_open_app))
+        }
+        if (apps == null) {
+            item(key = "open_app_loading") {
+                LazyCardSlot(first = true, last = true) {
+                    FootNote(stringResource(R.string.switcher_loading))
+                }
+            }
+        } else {
+            itemsIndexed(
+                filteredOpenApps,
+                key = { _, app -> "open_app_${app.packageName}" },
+            ) { index, app ->
+                LazyCardSlot(first = index == 0, last = index == filteredOpenApps.lastIndex) {
+                    PickRow(
+                        title = app.label,
+                        selected = current == SwipeAction.OpenApp(app.packageName),
+                        leading = { LazyAppIcon(app.packageName, app.icon) },
+                    ) { pick(SwipeAction.OpenApp(app.packageName)) }
+                }
+            }
+        }
+    }
 }
 
 private enum class FixedSection { NOTHING, LISTS, ACTIONS }
@@ -399,10 +602,12 @@ private fun TaskerGroup(
                 )
             }
             TaskerStatus.OK -> {
-                val shown = loaded.tasks.filter { task ->
-                    query.isEmpty() ||
-                        task.name.contains(query, ignoreCase = true) ||
-                        task.project?.contains(query, ignoreCase = true) == true
+                val shown = remember(loaded.tasks, query) {
+                    loaded.tasks.filter { task ->
+                        query.isEmpty() ||
+                            task.name.contains(query, ignoreCase = true) ||
+                            task.project?.contains(query, ignoreCase = true) == true
+                    }
                 }
                 if (loaded.tasks.isEmpty()) {
                     FootNote(stringResource(R.string.tasker_empty))
@@ -424,105 +629,11 @@ private fun TaskerGroup(
     }
 }
 
-/** An app with its usable shortcuts and their icons, loaded once for the page. */
-private class AppShortcuts(val app: LaunchableApp, val shortcuts: List<Pair<ShortcutEntry, ImageBitmap?>>)
+/** An app with its usable shortcuts; shortcut icons load lazily only when expanded. */
+private class AppShortcuts(val app: LaunchableApp, val shortcuts: List<ShortcutEntry>)
 
 /** Every app's shortcuts, and whether the run-time ones could be read (github build). */
 private class ShortcutPage(val access: RuntimeAccess, val apps: List<AppShortcuts>)
-
-@Composable
-private fun AppShortcutsGroup(
-    apps: List<LaunchableApp>?,
-    query: String,
-    current: SwipeAction,
-    pick: (SwipeAction) -> Unit,
-) {
-    val context = LocalContext.current
-    val iconPx = (40 * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
-    // Bumped on each return to the app, so access given in Settings or from a computer shows.
-    // The first resume is the page opening, which loads anyway.
-    var returns by remember { mutableIntStateOf(0) }
-    val opening = remember { booleanArrayOf(true) }
-    LifecycleResumeEffect(Unit) {
-        if (opening[0]) opening[0] = false else returns++
-        onPauseOrDispose { }
-    }
-    // A reload keeps the page it replaces on screen until the new one is ready.
-    val page by produceState<ShortcutPage?>(initialValue = null, apps, returns) {
-        val loaded = apps ?: return@produceState
-        value = withContext(Dispatchers.IO) {
-            val (access, byPackage) = ShortcutCatalog.forPackages(context, loaded.map { it.packageName })
-            val entries = loaded.mapNotNull { app ->
-                val shortcuts = byPackage[app.packageName] ?: return@mapNotNull null
-                AppShortcuts(
-                    app,
-                    shortcuts.map { shortcut ->
-                        // A drawable that throws while drawing must not take the page down.
-                        shortcut to runCatching { ShortcutCatalog.icon(context, shortcut)?.toIconBitmap(iconPx) }.getOrNull()
-                    },
-                )
-            }
-            ShortcutPage(access, entries)
-        }
-    }
-    val chosenPackage = (current as? SwipeAction.AppShortcut)?.packageName
-    // The app holding the current choice starts open (keyed, as the settings load late); a
-    // search opens every match, and those can still be closed one by one.
-    var open by remember(chosenPackage) { mutableStateOf(setOfNotNull(chosenPackage)) }
-    var closedInSearch by remember { mutableStateOf(emptySet<String>()) }
-    SettingsGroup(
-        title = stringResource(R.string.corner_section_app_shortcuts),
-        footer = stringResource(R.string.corner_app_shortcuts_body),
-    ) {
-        val loaded = page
-        if (loaded == null) {
-            FootNote(stringResource(R.string.switcher_loading))
-            return@SettingsGroup
-        }
-        // github build only: how to unlock the run-time shortcuts, when they are locked.
-        RuntimeShortcutsHint(loaded.access, onGranted = { returns++ })
-        loaded.apps.forEach { entry ->
-            val appMatches = entry.app.label.contains(query, ignoreCase = true)
-            val shown = if (query.isEmpty() || appMatches) {
-                entry.shortcuts
-            } else {
-                entry.shortcuts.filter { (shortcut, _) -> shortcut.label.contains(query, ignoreCase = true) }
-            }
-            if (shown.isEmpty()) return@forEach
-            val name = entry.app.packageName
-            val searching = query.isNotEmpty()
-            val expanded = if (searching) name !in closedInSearch else name in open
-            // Keyed by app and by search, so only a tap on the app animates: starting or ending a
-            // search, or the filter, rebuilds the block in place without motion.
-            key(name, searching) {
-                // One child per app, so the card draws its lines between apps, not inside one.
-                Column {
-                    AppHeaderRow(entry.app, expanded, TestTags.cornerApp(name)) {
-                        if (searching) {
-                            closedInSearch = if (name in closedInSearch) closedInSearch - name else closedInSearch + name
-                        } else {
-                            open = if (name in open) open - name else open + name
-                        }
-                    }
-                    AnimatedVisibility(visible = expanded, enter = BlockEnter, exit = BlockExit) {
-                        Column {
-                            shown.forEach { (shortcut, icon) ->
-                                PickRow(
-                                    title = shortcut.label,
-                                    selected = current == SwipeAction.AppShortcut(shortcut.packageName, shortcut.id),
-                                    modifier = Modifier
-                                        .padding(start = 40.dp)
-                                        .testTag(TestTags.cornerShortcut(shortcut.packageName, shortcut.id)),
-                                    leading = { AppIconImage(icon ?: entry.app.icon) },
-                                ) { pick(SwipeAction.AppShortcut(shortcut.packageName, shortcut.id)) }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 /** Opens or closes an app's shortcut list; it picks nothing itself. */
 @Composable
@@ -533,7 +644,7 @@ private fun AppHeaderRow(app: LaunchableApp, expanded: Boolean, tag: String, onT
     val down = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -90f else 90f
     val turn by animateFloatAsState(if (expanded) down else 0f, tween(EXPAND_MS, easing = EaseOutStrong))
     ListItem(
-        leadingContent = { AppIconImage(app.icon) },
+        leadingContent = { LazyAppIcon(app.packageName, app.icon) },
         headlineContent = { Text(app.label) },
         trailingContent = {
             Icon(
@@ -552,67 +663,18 @@ private fun AppHeaderRow(app: LaunchableApp, expanded: Boolean, tag: String, onT
 }
 
 @Composable
-private fun AppActivitiesGroup(
-    apps: List<LaunchableApp>?,
-    query: String,
-    current: SwipeAction,
-    pick: (SwipeAction) -> Unit,
-) {
-    val chosenPackage = (current as? SwipeAction.AppActivity)?.packageName
-    var open by remember(chosenPackage) { mutableStateOf(setOfNotNull(chosenPackage)) }
-    SettingsGroup(
-        title = stringResource(R.string.corner_section_app_activities),
-        footer = stringResource(R.string.corner_app_activities_body),
-    ) {
-        if (apps == null) {
-            FootNote(stringResource(R.string.switcher_loading))
-            return@SettingsGroup
-        }
-        val filtered = apps.filter {
-            query.isEmpty() ||
-                it.label.contains(query, ignoreCase = true) ||
-                it.packageName.contains(query, ignoreCase = true)
-        }
-        if (filtered.isEmpty()) {
-            FootNote(stringResource(R.string.apps_no_match))
-            return@SettingsGroup
-        }
-        filtered.forEach { app ->
-            val name = app.packageName
-            val expanded = name in open
-            key(name) {
-                Column {
-                    AppHeaderRow(app, expanded, tag = "activity_app_$name") {
-                        open = if (name in open) open - name else open + name
-                    }
-                    AnimatedVisibility(visible = expanded, enter = BlockEnter, exit = BlockExit) {
-                        ExpandedAppActivities(app, current, pick)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ExpandedAppActivities(
     app: LaunchableApp,
     current: SwipeAction,
     pick: (SwipeAction) -> Unit,
 ) {
     val context = LocalContext.current
-    val iconPx = (40 * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
-    val loaded by produceState<List<Pair<ActivityEntry, ImageBitmap?>>?>(
+    val loaded by produceState<List<ActivityEntry>?>(
         initialValue = null,
         app.packageName,
     ) {
         value = withContext(Dispatchers.IO) {
-            ActivityCatalog.forPackage(context, app.packageName).map { entry ->
-                val bmp = runCatching {
-                    ActivityCatalog.icon(context, entry.packageName, entry.className)?.toIconBitmap(iconPx)
-                }.getOrNull()
-                entry to bmp
-            }
+            ActivityCatalog.forPackage(context, app.packageName)
         }
     }
     Column {
@@ -622,38 +684,16 @@ private fun ExpandedAppActivities(
         } else if (entries.isEmpty()) {
             FootNote(stringResource(R.string.corner_app_activities_empty), Modifier.padding(start = 40.dp))
         } else {
-            entries.forEach { (entry, icon) ->
+            entries.forEach { entry ->
                 val action = SwipeAction.AppActivity(entry.packageName, entry.className)
                 PickRow(
                     title = entry.label,
                     supporting = entry.shortName.takeIf { it != entry.label },
                     selected = current == action,
                     modifier = Modifier.padding(start = 40.dp),
-                    leading = { AppIconImage(icon ?: app.icon) },
+                    leading = { LazyActivityIcon(entry) },
                 ) { pick(action) }
             }
-        }
-    }
-}
-
-@Composable
-private fun OpenAppGroup(
-    apps: List<LaunchableApp>?,
-    query: String,
-    current: SwipeAction,
-    pick: (SwipeAction) -> Unit,
-) {
-    SettingsGroup(title = stringResource(R.string.corner_open_app)) {
-        if (apps == null) {
-            FootNote(stringResource(R.string.switcher_loading))
-            return@SettingsGroup
-        }
-        apps.filter { query.isEmpty() || it.label.contains(query, ignoreCase = true) }.forEach { app ->
-            PickRow(
-                title = app.label,
-                selected = current == SwipeAction.OpenApp(app.packageName),
-                leading = { AppIconImage(app.icon) },
-            ) { pick(SwipeAction.OpenApp(app.packageName)) }
         }
     }
 }

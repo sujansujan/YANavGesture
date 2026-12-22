@@ -212,6 +212,22 @@ class ShortcutDumpTest {
         assertEquals(mapOf("k" to "v"), two[1].extras)
     }
 
+    @Test
+    fun `large repeated dumps parse identically to a single dump`() {
+        val singleText = sample("api36-all.txt")
+        val copies = 20
+        val repeated = buildString(singleText.length * copies + copies) {
+            repeat(copies) {
+                append(singleText)
+                append('\n')
+            }
+        }
+        val parsed = ShortcutDump.parse(repeated)
+        assertEquals(all.size * copies, parsed.size)
+        assertEquals(all, parsed.take(all.size))
+        assertEquals(all, parsed.takeLast(all.size))
+    }
+
     private companion object {
         const val FIXTURE = "com.vijayyaso.navgesture.fixture.shortcuts"
         const val CLOCK = "com.google.android.deskclock"

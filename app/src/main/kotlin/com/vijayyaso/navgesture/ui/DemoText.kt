@@ -174,9 +174,9 @@ internal fun practiceResult(result: DemoResult, label: String?): String = when (
     DemoResult.FavouritesOpened -> stringResource(R.string.practice_result_would_open, resultName(result))
 }
 
-/** An app's own name; the package name while the list loads or once the app is gone. */
+/** An app's own name; the package name while loading or once the app is gone. */
 @Composable
 private fun appLabel(packageName: String): String {
-    val apps by rememberLaunchableApps(waitForScreen = false)
-    return apps?.firstOrNull { it.packageName == packageName }?.label ?: packageName
+    val state by rememberAppLabel(packageName)
+    return (state as? AppLabelState.Found)?.label ?: packageName
 }

@@ -82,4 +82,31 @@ class PauseClockTest {
         assertFalse(PauseClock.leftPicked(banks, listOf(FrontApp("com.bank.two", 1))))
         assertFalse(PauseClock.leftPicked(banks, emptyList()))
     }
+
+    @Test
+    fun `incremental state matches full history across ticks and bank re-entry`() {
+        val ticks = listOf(
+            listOf(FrontApp("com.bank.one", 1_000L)),
+            emptyList(),
+            listOf(FrontApp("com.launcher", 10_000L)),
+            listOf(FrontApp("com.chat", 13_000L)),
+            listOf(FrontApp("com.bank.two", 15_000L)),
+            emptyList(),
+            // Out-of-order batch inside one tick: bank at 22s, then launcher at 25s.
+            listOf(FrontApp("com.launcher", 25_000L), FrontApp("com.bank.one", 22_000L)),
+            emptyList(),
+        )
+        val allSoFar = mutableListOf<FrontApp>()
+        var state = PauseClock.State()
+        for ((index, batch) in ticks.withIndex()) {
+            allSoFar += batch
+            state = PauseClock.advance(state, banks, batch)
+            val now = (index + 1) * 5_000L
+            assertTrue(
+                PauseClock.shouldResume(state, now) == PauseClock.shouldResume(banks, allSoFar, now),
+            )
+        }
+        assertFalse(PauseClock.shouldResume(state, nowMs = 32_999L))
+        assertTrue(PauseClock.shouldResume(state, nowMs = 33_000L))
+    }
 }

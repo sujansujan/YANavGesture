@@ -33,6 +33,7 @@ data class ActivityEntry(
     val className: String,
     val label: String,
     val shortName: String,
+    val hasOwnIcon: Boolean = false,
 )
 
 /**
@@ -50,7 +51,8 @@ object ActivityCatalog {
         val info = packageInfo(pm, packageName) ?: return emptyList()
         val activities = info.activities ?: return emptyList()
         val appLabel = runCatching {
-            pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+            val appInfo = info.applicationInfo ?: pm.getApplicationInfo(packageName, 0)
+            pm.getApplicationLabel(appInfo).toString()
         }.getOrDefault(packageName)
         return activities
             .filter { it.exported && it.enabled && it.permission == null }
@@ -67,6 +69,7 @@ object ActivityCatalog {
                     className = activity.name,
                     label = label,
                     shortName = shortName,
+                    hasOwnIcon = activity.icon != 0,
                 )
             }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })

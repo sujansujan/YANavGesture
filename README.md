@@ -2,98 +2,100 @@
 
 # YANavGesture
 
-### Edge navigation gestures for Android 11+ — with vertical edge swipes, Tasker, Assist, custom activity launches, Shizuku grants, and bubble/haptic customization.
+### Smooth, customizable edge gestures for Android 11+ — even with third-party launchers.
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-16a34a)](LICENSE)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B-3ddc84?logo=android&logoColor=white)
 ![No root](https://img.shields.io/badge/root-not%20needed-0f172a)
 ![Kotlin + Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7f52ff?logo=kotlin&logoColor=white)
 
+**[Download Latest Release](https://github.com/sujansujan/YANavGesture/releases/latest)** · **[What's New (Changelog)](CHANGELOG.md)**
+
 </div>
 
 > **Modification & License Notice (GPL-3.0-or-later §5):**
 > **YANavGesture** (`com.sujansujan.yanavgesture`) is a modified version of **NavGesture** (Copyright © 2026 Vijayyaso, v1.4.0 / commit `a2db93d`, GPL-3.0-or-later), which is itself a modified version of **HyperGesture** (Copyright © 2026 Henrique Almeida, GPL-3.0-or-later).
-> Modified by **Sujan** on **2026-11-29 – 2026-11-30**. Licensed as a whole under **GNU General Public License v3.0 or later** ([LICENSE](LICENSE)).
+> Modified by **Sujan** (`2026-11-29 – 2026-12-22`). Licensed as a whole under **GNU General Public License v3.0 or later** ([LICENSE](LICENSE)).
 
 ---
 
-## Why YANavGesture
+## Why YANavGesture?
 
-HyperOS ties its built-in gesture navigation to the stock launcher — switching to a third-party launcher like Nova, Niagara, or Lawnchair drops you back to three navigation buttons.
+Some phones (especially Xiaomi / HyperOS devices) disable full-screen swipe gestures as soon as you switch to a custom launcher like Nova, Niagara, or Lawnchair, forcing you back to three navigation buttons.
 
-**YANavGesture** restores smooth, full-featured edge gesture navigation on any Android 11+ device, with its own package ID (`com.sujansujan.yanavgesture`) and app icon.
-
-## Features
-
-### Directional Edge & Hold Gestures
-Configure every edge independently under **Gesture settings → Left edge / Right edge / Bottom edge** — or split either side into **Top half** and **Bottom half** for double the slots:
-- **Swipe in** (short), **Swipe far in** (long), and **Swipe in and wait**
-- **Swipe up** and **Swipe up and hold** (straight up along the edge or diagonally up-inward)
-- **Swipe down** and **Swipe down and hold** (straight down along the edge or diagonally down-inward)
-- **Bottom edge** swipe up, swipe up and pause (POCO-style Recents detection), corner shortcuts, macOS-style **Recent / Favourite app row**, and optional **Circle to Search**
-
-### Rich Actions & Automation
-- **Phone actions:** Back, Home, Recents, Previous app, Notifications, Quick Settings, Screenshot, Lock screen, Power menu, Split screen, Torch, **Search / Assist (`ACTION_ASSIST`)**
-- **Tasker integration:** Browse and trigger your named Tasker tasks directly from any edge or corner gesture
-- **App shortcuts:** Static and runtime shortcuts launched cleanly *above* the currently running app (without pulling the Home screen behind translucent overlays)
-- **Custom Activity picker:** Launch any exported activity of any installed app directly — ideal for overlay search apps and hidden settings screens
-- **Open any app** & **Recent / Favourite app lists** (drag, tap, or both)
-
-### Smart Ergonomics & Visual Feedback
-- **Avoid keyboard:** Automatically shortens the left and right touch strips above the soft keyboard while typing using `TYPE_INPUT_METHOD` window bounds (without reading any text or keystrokes)
-- **Per-action fluid bubble:** Distinct vector icons for every action plus preloaded circular app/shortcut/activity icons
-- **Bubble appearance:** Choose **Black**, **Dynamic (Material You)**, **Blue**, **Purple**, **Teal**, or **White** fill, adjust opacity (`30%–100%`), and optionally show a compact **action label pill** beside the bubble while gesturing
-- **Haptic strength:** Switch between **Light**, **Default**, and **Strong** haptic feedback with live tap preview
-- **Landscape confirmation:** Requires a second bottom swipe in landscape games/videos so accidental swipes don't exit
-
-### Setup, Permissions & Portability
-- **One-tap Shizuku permission grant:** Grant `WRITE_SECURE_SETTINGS`, `DUMP`, and `PACKAGE_USAGE_STATS` directly in-app via Shizuku (with ADB copy-paste fallback)
-- **Backup & Restore (JSON):** Export and import all gesture mappings, split-edge settings, touch-area sizes, bubble & haptic preferences, favourite apps, and bank apps to a portable JSON file
-- **Bank pause (GitHub build):** Automatically restores the system navigation bar and steps aside while chosen banking/payment apps are open, then resumes gestures when you leave
-- **Interactive practice:** Built-in drawn demo and live on-edge practice mode
+**YANavGesture** brings back smooth, reliable edge swipe navigation on any Android 11+ phone — **no root required** — and lets you customize almost every edge swipe to open apps, run shortcuts, switch between recent apps, or trigger automations.
 
 ---
 
-## Gesture Reference
+## What It Can Do
 
-| Gesture | Default |
+### Customizable Edge & Corner Swipes
+Set up the **Left edge**, **Right edge**, and **Bottom edge** independently — or split the left and right edges into **Top half** and **Bottom half** for twice as many shortcuts:
+- **Short swipe in**, **long swipe in**, and **swipe in & hold**
+- **Swipe up** / **swipe up & hold** along the side edges (straight up or diagonally)
+- **Swipe down** / **swipe down & hold** along the side edges
+- **Bottom edge** swipe up for Home, swipe up & pause for Recent Apps, bottom corner shortcuts, a quick **Recent / Favourite app strip**, and optional **Circle to Search**
+
+### Everyday Actions & Power Shortcuts
+Assign any gesture to:
+- **Navigation & phone controls:** Back, Home, Recent apps, Jump to previous app, Notifications, Quick Settings, Screenshot, Lock screen, Power menu, Split screen, Flashlight (Torch), and Voice Assistant / Search
+- **Any installed app** or a **Recent / Favourite apps** pop-out list
+- **App shortcuts:** Jump straight to specific screens inside apps (like Scan QR, New Timer, or Compose Email) without flashing your home screen in between
+- **Hidden app screens (Custom Activity picker):** Launch any open screen inside any app directly — handy for quick search overlays and settings pages
+- **Tasker automations:** Run your Tasker tasks straight from an edge swipe
+
+### Smooth, Fast & Keyboard-Friendly
+- **Stays out of your keyboard's way:** Automatically shrinks the side gesture areas above your keyboard while you type so you don't accidentally trigger "Back" when tapping letters near the edge
+- **Silky 120 Hz visual bubble:** Shows a smooth liquid-drop indicator with the exact icon (and optional label) of the action you're about to trigger, with customizable colors, transparency, and **Light / Default / Strong** vibration feedback
+- **Built for speed & low battery use:** Caches app lists, icons, and shortcuts, loads settings lists lazily as you scroll, and avoids unnecessary background work so gestures feel instant all day
+- **Game & video protection:** Requires a second bottom swipe in landscape mode so you don't accidentally exit a full-screen game or video
+
+### Easy Setup & Peace of Mind
+- **Automatic pause for banking apps (GitHub build):** Temporarily steps aside and restores the normal navigation bar while your chosen banking or payment apps are open, then turns gestures back on automatically once you leave
+- **One-tap advanced setup with Shizuku:** Optionally grant extra permissions (like hiding the system gesture bar or reading dynamic app shortcuts) in one tap via Shizuku, or copy-paste a single ADB command from a computer
+- **Backup & Restore:** Save all your gesture settings, layouts, favourite apps, and bank apps to a single file and restore them anytime
+- **Built-in practice mode:** Try out gestures interactively right inside the app
+
+---
+
+## Default Gestures
+
+| Gesture | What it does by default |
 | --- | --- |
-| Swipe in from the left or right edge | Back |
-| Swipe far in / Swipe in and wait | Configurable (Nothing by default) |
-| Swipe up / Swipe up and hold (left or right edge) | Configurable (Nothing by default) |
-| Swipe down / Swipe down and hold (left or right edge) | Configurable (Nothing by default) |
+| Swipe inward from the left or right edge | Back |
+| Long swipe / swipe & hold / swipe up or down on side edges | Customizable (off by default) |
 | Swipe up from the bottom edge | Home |
-| Swipe up from the bottom, pause, then release | Recent apps |
-| Swipe up from the bottom, then drag right / left | Recent apps / Favourite apps row |
-| Swipe up and inward from bottom-left / bottom-right corner | Configurable corner shortcuts |
-| Touch and hold the middle of the bottom edge | Circle to Search (when enabled) |
+| Swipe up from the bottom, pause, then let go | Recent apps |
+| Swipe up from the bottom, then slide right or left | Recent apps / Favourite apps strip |
+| Swipe diagonally up from the bottom-left or bottom-right corner | Customizable corner shortcuts |
+| Touch and hold the middle of the bottom edge | Circle to Search (when turned on) |
 
 ---
 
-## Install
+## How to Install
 
-1. Download the APK from [GitHub Actions](https://github.com/sujansujan/YANavGesture/actions) or [Releases](https://github.com/sujansujan/YANavGesture/releases) (or build from source).
-2. On Android 13+, allow restricted settings under **Settings → Apps → YANavGesture → ⋮ → Allow restricted settings**.
-3. Enable **YANavGesture** under **Settings → Accessibility**, then open the app and follow the built-in setup checklist.
-4. *(Optional)* Use **Gesture settings → ADB permissions (Shizuku)** to grant gesture-bar hiding and runtime-shortcut permissions in one tap.
-
----
-
-## Privacy
-
-- **No ads, no analytics, no accounts.**
-- **Never reads screen text or keystrokes.** The accessibility service reads touch coordinates inside thin edge strips (and, when *Avoid keyboard* is on, only the keyboard window's screen bounding box — never view content or typed text).
-- **Offline by default.** Network access is used only if you enable the opt-in GitHub update check.
+1. Download the latest `yanavgesture.apk` from **[Releases](https://github.com/sujansujan/YANavGesture/releases/latest)** and install it.
+2. On Android 13 or newer, Android blocks accessibility permissions for sideloaded apps until you allow them: go to **Settings → Apps → YANavGesture → ⋮ (top right) → Allow restricted settings**.
+3. Turn on **YANavGesture** in **Settings → Accessibility**, then open the app and follow the quick setup checklist.
+4. *(Optional)* To hide the system gesture bar or unlock dynamic app shortcuts, open **Gesture settings → ADB permissions (Shizuku)** inside the app.
 
 ---
 
-## Built With
+## Privacy First
 
-- **Kotlin** and **Jetpack Compose** (Material 3)
-- `AccessibilityService` + `TYPE_ACCESSIBILITY_OVERLAY` edge strips (no `SYSTEM_ALERT_WINDOW` permission required)
-- **Jetpack DataStore** for settings persistence + pure-Kotlin JSON backup/restore
+- **No ads, no tracking, no accounts.**
+- **Never reads your screen or what you type.** The app only watches touches along the thin edge strips you choose. When *Avoid keyboard* is turned on, it only checks where the keyboard sits on screen — never your keystrokes or messages.
+- **Offline by default.** It only connects to the internet if you turn on the optional GitHub update check.
+
+---
+
+## Under the Hood (For Developers)
+
+- Built with **Kotlin** and **Jetpack Compose** (Material 3)
+- Uses Android's `AccessibilityService` with `TYPE_ACCESSIBILITY_OVERLAY` edge strips (no "Display over other apps" permission needed)
+- **Jetpack DataStore** for settings storage + portable JSON backup/restore
 - **Shizuku API** (`dev.rikka.shizuku`) for optional one-tap privileged permission grants
-- **CI:** Android Lint, JUnit unit tests, JaCoCo coverage, ShellCheck, and APK signing verification via GitHub Actions
+- **GitHub Actions CI:** Android Lint, JUnit unit tests, JaCoCo coverage, ShellCheck, and verified APK signing
 
 ---
 
@@ -105,7 +107,7 @@ Configure every edge independently under **Gesture settings → Left edge / Righ
 - **Copyright © 2026 Henrique Almeida** and the HyperGesture contributors — original **HyperGesture** gesture service (`GPL-3.0-or-later`).
 - **Copyright © 2026 Vijayyaso** and the NavGesture contributors — **NavGesture** (`GPL-3.0-or-later`, modified from HyperGesture commit `0ee6831` on 2026-10-23): Recents detection, fluid metaball drop, edge app list, configurable swipe slots, app shortcuts, bank pause, and practice demo.
 - **Copyright © 2026 Victor Eduardo** — Circle to Search, Control Center tile, edge-to-edge UI, and wrapping labels (`GPL-3.0-or-later`).
-- **Modified © 2026 Sujan** — **YANavGesture** (`com.sujansujan.yanavgesture`, modified from NavGesture v1.4.0 / commit `a2db93d` on **2026-11-29 – 2026-11-30**): vertical edge swipe & hold gestures, Tasker integration, Search/Assist action, custom activity picker, per-action bubble icons & appearance tweaks, haptic strength presets, keyboard-aware strips, Shizuku one-tap grants, JSON backup/restore, and custom app branding/icon.
+- **Modified © 2026 Sujan** — **YANavGesture** (`com.sujansujan.yanavgesture`, modified from NavGesture v1.4.0 / commit `a2db93d` on **2026-11-29 – 2026-12-22**): vertical edge swipe & hold gestures, Tasker integration, Search/Assist action, custom activity picker, per-action bubble icons & appearance tweaks, haptic strength presets, keyboard-aware strips, Shizuku one-tap grants, JSON backup/restore, custom app branding/icon, and major runtime/battery/UI performance optimizations.
 
 ### Third-Party Components & Inspiration
 - **Ramotion Fluid Slider** & **Fluid Navigation Gestures** (MIT License): fluid drop metaball geometry and spring motion feel.

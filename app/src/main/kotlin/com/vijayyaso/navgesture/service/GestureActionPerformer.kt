@@ -152,10 +152,9 @@ class GestureActionPerformer(private val service: AccessibilityService) {
     }
 
     /**
-     * Read again on every use, so an app update that moved the shortcut is followed. The read
-     * can run `dumpsys` for up to a few seconds (run-time shortcuts, github build), so it runs
-     * on [shortcutThread], never on the main thread that handles touches. The caller ignores
-     * the result, so this returns true once the work is queued.
+     * Resolves from [ShortcutCatalog]'s cache so repeated triggers launch in <1 ms instead of
+     * running `dumpsys shortcut` every time. If launch fails (for instance after an app update
+     * moved the shortcut), refreshes once from the system and retries.
      */
     private fun appShortcut(shortcut: SwipeAction.AppShortcut): Boolean {
         Log.i(TAG, "SWIPE_ACTION ${shortcut.id}")
@@ -169,12 +168,26 @@ class GestureActionPerformer(private val service: AccessibilityService) {
                     Log.w(TAG, lastFailure.orEmpty())
                     return@execute
                 }
-                // The lookup can take seconds, so the practice gate is read after it.
+                // A cold lookup can take seconds, so the practice gate is read after it.
                 if (closed || PracticeSession.blocks("shortcut", shortcut.id)) return@execute
                 if (ShortcutCatalog.launch(service, found)) {
                     Log.i(TAG, "ACTION_PERFORMED ${shortcut.id}")
+                    return@execute
+                }
+                val refreshed = ShortcutCatalog.find(
+                    service,
+                    shortcut.packageName,
+                    shortcut.shortcutId,
+                    forceRefresh = true,
+                )
+                if (refreshed != null &&
+                    !closed &&
+                    !PracticeSession.blocks("shortcut", shortcut.id) &&
+                    ShortcutCatalog.launch(service, refreshed)
+                ) {
+                    Log.i(TAG, "ACTION_PERFORMED ${shortcut.id}")
                 } else {
-                    lastFailure = "${shortcut.id}: ${ShortcutCatalog.lastFailure}"
+                    lastFailure = "${shortcut.id}: ${ShortcutCatalog.lastFailure ?: "shortcut not found"}"
                 }
             }
         }.onFailure { Log.w(TAG, "${shortcut.id}: dropped, the service is stopping") }
@@ -190,7 +203,7 @@ class GestureActionPerformer(private val service: AccessibilityService) {
         runCatching {
             shortcutThread.execute {
                 if (closed) return@execute
-                val recent = switcher.recentApps()
+                val recent = switcher.recentApps(maxApps = 2)
                 val previous = RecentApps.previous(recent.packages, recent.currentFirst)
                 // Both exits below run something real, so the practice gate is read once for both.
                 if (closed || PracticeSession.blocks("previous", SwipeAction.PreviousApp.id)) return@execute

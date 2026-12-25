@@ -2,6 +2,10 @@
 
 All notable changes to **YANavGesture** are documented here in plain English.
 
+## v1.2.1 (2026-12-25) — Smoother Live On-Screen Dragging
+
+- **Fixed vertical drag jitter in "Adjust on screen":** Dragging a side touch strip up or down on your screen now follows your finger smoothly without bouncing or stuttering, and always uses your latest height and left/right settings.
+
 ## v1.2.0 (2026-12-25) — Choose Exactly Where Side Gestures Work
 
 You can now limit side gestures to just the portion of the screen you want (like the **bottom 60%** or **bottom 50%**), leaving the rest of the screen edges free for scrolling, menus, and buttons inside your apps.

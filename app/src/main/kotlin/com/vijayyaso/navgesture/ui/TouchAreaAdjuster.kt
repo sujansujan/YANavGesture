@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
@@ -50,6 +52,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -223,6 +226,7 @@ internal fun TouchAreaAdjuster(
                         edge = ScreenEdge.LEFT,
                         thickness = band,
                         length = leftLength,
+                        topOffset = leftTop,
                         split = configuration.slots.leftSplit,
                         dragging = dragging,
                         onDragStart = {
@@ -237,9 +241,7 @@ internal fun TouchAreaAdjuster(
                                 updateSidePosition(ScreenEdge.LEFT, leftPos - deltaDp / slackDp * 100f)
                             }
                         },
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .offset(y = leftTop),
+                        modifier = Modifier.align(Alignment.TopStart),
                     )
                     OverlayLabel(
                         text = "$leftLabel · $leftHeight%",
@@ -254,6 +256,7 @@ internal fun TouchAreaAdjuster(
                         edge = ScreenEdge.RIGHT,
                         thickness = band,
                         length = rightLength,
+                        topOffset = rightTop,
                         split = configuration.slots.rightSplit,
                         dragging = dragging,
                         onDragStart = {
@@ -270,9 +273,7 @@ internal fun TouchAreaAdjuster(
                                 updateSidePosition(ScreenEdge.RIGHT, curPos - deltaDp / slackDp * 100f)
                             }
                         },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(y = rightTop),
+                        modifier = Modifier.align(Alignment.TopEnd),
                     )
                     OverlayLabel(
                         text = "$rightLabel · $effRightHeight%",
@@ -478,12 +479,13 @@ private fun OverlayLabel(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Real-size side strip supporting horizontal drag (width) and vertical drag (position). */
+/** Real-size side strip supporting smooth horizontal drag (width) and vertical drag (position). */
 @Composable
 private fun SideEdgeBand(
     edge: ScreenEdge,
     thickness: Dp,
     length: Dp,
+    topOffset: Dp,
     split: Boolean,
     dragging: Boolean,
     onDragStart: () -> Unit,
@@ -504,23 +506,38 @@ private fun SideEdgeBand(
     val fill = BAND_FILL.copy(alpha = fillAlpha)
     val stroke = BAND_STROKE.copy(alpha = strokeAlpha)
 
+    val currentTop by rememberUpdatedState(topOffset)
+    val currentLength by rememberUpdatedState(length)
+    val currentDragStart by rememberUpdatedState(onDragStart)
+    val currentDragEnd by rememberUpdatedState(onDragEnd)
+    val currentWidthDelta by rememberUpdatedState(onWidthDelta)
+    val currentVerticalDelta by rememberUpdatedState(onVerticalDeltaDp)
+
+    // Stationary full-height touch track so moving the rendered strip never feeds back into dragAmount.y.
     Box(
         modifier = modifier
-            .size(width = thickness + HIT_EXPAND, height = length)
+            .fillMaxHeight()
+            .width(thickness + HIT_EXPAND)
             .pointerInput(edge) {
-                var axis: Int = 0 // 0 = undecided, 1 = horizontal (width), 2 = vertical (position)
+                var hit = false
+                var axis = 0 // 0 = undecided, 1 = horizontal (width), 2 = vertical (position)
                 var accumX = 0f
                 var accumY = 0f
                 detectDragGestures(
-                    onDragStart = {
+                    onDragStart = { start ->
+                        val marginPx = 16.dp.toPx()
+                        val topPx = currentTop.toPx()
+                        val bottomPx = topPx + currentLength.toPx()
+                        hit = start.y in (topPx - marginPx)..(bottomPx + marginPx)
                         axis = 0
                         accumX = 0f
                         accumY = 0f
-                        onDragStart()
+                        if (hit) currentDragStart()
                     },
-                    onDragEnd = onDragEnd,
-                    onDragCancel = onDragEnd,
+                    onDragEnd = { if (hit) currentDragEnd() },
+                    onDragCancel = { if (hit) currentDragEnd() },
                 ) { change, dragAmount ->
+                    if (!hit) return@detectDragGestures
                     change.consume()
                     if (axis == 0) {
                         accumX += dragAmount.x
@@ -532,16 +549,17 @@ private fun SideEdgeBand(
                     when (axis) {
                         1 -> {
                             val dp = dragAmount.x / density
-                            onWidthDelta(if (edge == ScreenEdge.LEFT) dp else -dp)
+                            currentWidthDelta(if (edge == ScreenEdge.LEFT) dp else -dp)
                         }
-                        2 -> onVerticalDeltaDp(dragAmount.y / density)
+                        2 -> currentVerticalDelta(dragAmount.y / density)
                     }
                 }
             },
-        contentAlignment = if (edge == ScreenEdge.LEFT) Alignment.CenterStart else Alignment.CenterEnd,
+        contentAlignment = if (edge == ScreenEdge.LEFT) Alignment.TopStart else Alignment.TopEnd,
     ) {
         Box(
             modifier = Modifier
+                .offset(y = topOffset)
                 .size(width = thickness, height = length)
                 .clip(shape)
                 .background(fill, shape)

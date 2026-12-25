@@ -249,6 +249,16 @@ internal class EdgeTouchOverlay(
         configuration: GestureConfiguration,
         geometry: ScreenGeometry,
     ) {
+        val baseSpan = if (edge != ScreenEdge.BOTTOM) {
+            layout.sideVerticalSpan(
+                screenHeightPx = geometry.heightPx,
+                imeBottomPx = 0,
+                lengthPercent = configuration.sideHeightPercent(edge),
+                positionPercent = configuration.sidePositionPercent(edge),
+            )
+        } else {
+            null
+        }
         val view = TouchCaptureView(
             context = context,
             edge = edge,
@@ -260,6 +270,7 @@ internal class EdgeTouchOverlay(
                 handleCenterXPx = if (edge == ScreenEdge.BOTTOM) geometry.widthPx / 2f else null,
                 screenHeightPx = geometry.heightPx.toFloat(),
                 screenWidthPx = geometry.widthPx.toFloat(),
+                sideMidYPx = baseSpan?.let { (top, height) -> top + height / 2f },
             ),
             hapticsEnabled = configuration.hapticFeedbackEnabled,
             hapticStyle = configuration.hapticStyle,
@@ -282,7 +293,7 @@ internal class EdgeTouchOverlay(
         runCatching {
             windowManager.addView(view, params)
             strips[edge] = view
-            Log.i(TAG, "strip $edge installed ${params.width}x${params.height} geometry=$geometry")
+            Log.i(TAG, "strip $edge installed ${params.width}x${params.height} y=${params.y} geometry=$geometry")
         }.onFailure { Log.e(TAG, "Could not add $edge strip", it) }
     }
 
@@ -297,6 +308,8 @@ internal class EdgeTouchOverlay(
             screenHeightPx = geometry.heightPx,
             imeBottomPx = if (configuration.keyboardAwareStrips) imeBottomPx else 0,
             minHeightPx = (MIN_KEYBOARD_STRIP_DP * geometry.density).toInt(),
+            lengthPercent = configuration.sideHeightPercent(edge),
+            positionPercent = configuration.sidePositionPercent(edge),
         )
         // Each strip is extended across its own edge's navigation-bar inset: the bar is
         // slippery, so a swipe starting on it lands on us only after leaving the bar.
@@ -344,14 +357,18 @@ internal class EdgeTouchOverlay(
         if (imeBottomPx == clamped) return
         imeBottomPx = clamped
         val geometry = currentGeometry ?: return
-        val (topPx, heightPx) = layout.sideVerticalSpan(
-            screenHeightPx = geometry.heightPx,
-            imeBottomPx = if (configuration.keyboardAwareStrips) imeBottomPx else 0,
-            minHeightPx = (MIN_KEYBOARD_STRIP_DP * geometry.density).toInt(),
-        )
+        val effectiveIme = if (configuration.keyboardAwareStrips) imeBottomPx else 0
+        val minHeightPx = (MIN_KEYBOARD_STRIP_DP * geometry.density).toInt()
         listOf(ScreenEdge.LEFT, ScreenEdge.RIGHT).forEach { edge ->
             val view = strips[edge] ?: return@forEach
             val params = view.layoutParams as? WindowManager.LayoutParams ?: return@forEach
+            val (topPx, heightPx) = layout.sideVerticalSpan(
+                screenHeightPx = geometry.heightPx,
+                imeBottomPx = effectiveIme,
+                minHeightPx = minHeightPx,
+                lengthPercent = configuration.sideHeightPercent(edge),
+                positionPercent = configuration.sidePositionPercent(edge),
+            )
             if (params.y == topPx && params.height == heightPx) return@forEach
             params.y = topPx
             params.height = heightPx

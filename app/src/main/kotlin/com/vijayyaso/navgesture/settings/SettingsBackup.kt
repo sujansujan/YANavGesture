@@ -48,6 +48,10 @@ object SettingsBackup {
             "formatVersion" to FORMAT_VERSION,
             "configuration" to linkedMapOf<String, Any?>(
                 "edgeWidthDp" to c.edgeWidthDp,
+                "leftSideHeightPercent" to c.leftSideHeightPercent,
+                "leftSidePositionPercent" to c.leftSidePositionPercent,
+                "rightSideHeightPercent" to c.rightSideHeightPercent,
+                "rightSidePositionPercent" to c.rightSidePositionPercent,
                 "sideMinimumSwipeDistanceDp" to c.sideMinimumSwipeDistanceDp,
                 "bottomMinimumSwipeDistanceDp" to c.bottomMinimumSwipeDistanceDp,
                 "maximumArmDurationMs" to c.maximumArmDurationMs,
@@ -100,6 +104,14 @@ object SettingsBackup {
 
         val configuration = GestureConfiguration(
             edgeWidthDp = cfg.float("edgeWidthDp", d.edgeWidthDp).coerceIn(8f, 64f),
+            leftSideHeightPercent = cfg.int("leftSideHeightPercent", d.leftSideHeightPercent)
+                .coerceIn(GestureConfiguration.MIN_SIDE_HEIGHT_PERCENT, GestureConfiguration.MAX_SIDE_HEIGHT_PERCENT),
+            leftSidePositionPercent = cfg.int("leftSidePositionPercent", d.leftSidePositionPercent)
+                .coerceIn(GestureConfiguration.MIN_SIDE_POSITION_PERCENT, GestureConfiguration.MAX_SIDE_POSITION_PERCENT),
+            rightSideHeightPercent = cfg.int("rightSideHeightPercent", d.rightSideHeightPercent)
+                .coerceIn(GestureConfiguration.MIN_SIDE_HEIGHT_PERCENT, GestureConfiguration.MAX_SIDE_HEIGHT_PERCENT),
+            rightSidePositionPercent = cfg.int("rightSidePositionPercent", d.rightSidePositionPercent)
+                .coerceIn(GestureConfiguration.MIN_SIDE_POSITION_PERCENT, GestureConfiguration.MAX_SIDE_POSITION_PERCENT),
             sideMinimumSwipeDistanceDp = cfg.float("sideMinimumSwipeDistanceDp", d.sideMinimumSwipeDistanceDp).coerceIn(8f, 80f),
             bottomMinimumSwipeDistanceDp = cfg.float("bottomMinimumSwipeDistanceDp", d.bottomMinimumSwipeDistanceDp).coerceIn(4f, 60f),
             maximumArmDurationMs = cfg.long("maximumArmDurationMs", d.maximumArmDurationMs).coerceIn(300L, 3000L),
@@ -136,6 +148,9 @@ object SettingsBackup {
         (this[key] as? Boolean) ?: default
 
     private fun Map<String, Any?>.str(key: String): String? = this[key] as? String
+
+    private fun Map<String, Any?>.int(key: String, default: Int): Int =
+        (this[key] as? Number)?.toInt() ?: default
 
     private fun Map<String, Any?>.float(key: String, default: Float): Float =
         (this[key] as? Number)?.toFloat()?.takeIf { it.isFinite() } ?: default

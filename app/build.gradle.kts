@@ -35,8 +35,8 @@ android {
         // edge overlays need to be positioned correctly.
         minSdk = 30
         targetSdk = 37
-        versionCode = 15
-        versionName = "1.1.0"
+        versionCode = 16
+        versionName = "1.2.0"
     }
 
     // Two builds from one codebase: github ships the self-updater, play does not.

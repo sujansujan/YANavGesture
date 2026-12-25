@@ -1,4 +1,5 @@
 // Copyright (C) 2026  Vijayyaso
+// Modified (C) 2026  Sujan (YANavGesture) - 2026-12-25
 //
 // This file is part of HyperGesture.
 //
@@ -17,30 +18,36 @@
 
 package com.vijayyaso.navgesture.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,42 +72,107 @@ import androidx.compose.ui.window.DialogProperties
 import com.vijayyaso.navgesture.R
 import com.vijayyaso.navgesture.gesture.GestureConfiguration
 import com.vijayyaso.navgesture.gesture.ScreenEdge
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
+private enum class AdjustMode { WIDTH, HEIGHT, POSITION }
+
 /**
- * Full-screen adjuster for the edge touch area. The three strips are drawn on the real screen
- * at their real dp size and position, over a dark scrim, so what you see and drag is the area
- * the accessibility service actually listens on. The strips are 80% of the screen height on
- * the sides and 90% of the width at the bottom, centered, matching the service.
- *
- * A strip is only a few dp thick, so its grab area reaches [HIT_EXPAND] further into the
- * screen. That also keeps the drag clear of the system back and home gestures near the edge,
- * which is why the - and + buttons exist as well.
+ * Full-screen adjuster for the edge touch area. Every strip is drawn on the real screen at its
+ * exact dp width, height percentage, and vertical position, matching what the accessibility
+ * service installs. Side strips can be dragged horizontally for width or vertically for position,
+ * and the floating pill adjusts width, side height, or vertical position directly.
  */
 @Composable
 internal fun TouchAreaAdjuster(
     configuration: GestureConfiguration,
     range: ClosedFloatingPointRange<Float>,
-    onCommit: (Float) -> Unit,
+    independentSides: Boolean,
+    onCommit: (GestureConfiguration) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var dragging by remember { mutableStateOf(false) }
-    var local by remember { mutableFloatStateOf(configuration.edgeWidthDp) }
-    LaunchedEffect(configuration.edgeWidthDp) {
-        if (!dragging) local = configuration.edgeWidthDp
+    var localWidth by remember { mutableFloatStateOf(configuration.edgeWidthDp) }
+    var leftHeight by remember { mutableIntStateOf(configuration.leftSideHeightPercent) }
+    var leftPos by remember { mutableFloatStateOf(configuration.leftSidePositionPercent.toFloat()) }
+    var rightHeight by remember { mutableIntStateOf(configuration.rightSideHeightPercent) }
+    var rightPos by remember { mutableFloatStateOf(configuration.rightSidePositionPercent.toFloat()) }
+    var mode by remember { mutableStateOf(AdjustMode.WIDTH) }
+    var activeSide by remember { mutableStateOf(ScreenEdge.RIGHT) }
+
+    LaunchedEffect(
+        configuration.edgeWidthDp,
+        configuration.leftSideHeightPercent,
+        configuration.leftSidePositionPercent,
+        configuration.rightSideHeightPercent,
+        configuration.rightSidePositionPercent,
+    ) {
+        if (!dragging) {
+            localWidth = configuration.edgeWidthDp
+            leftHeight = configuration.leftSideHeightPercent
+            leftPos = configuration.leftSidePositionPercent.toFloat()
+            rightHeight = configuration.rightSideHeightPercent
+            rightPos = configuration.rightSidePositionPercent.toFloat()
+        }
     }
 
-    fun commit(value: Float) {
-        local = value.coerceIn(range)
+    fun clampHeight(value: Int): Int =
+        value.coerceIn(GestureConfiguration.MIN_SIDE_HEIGHT_PERCENT, GestureConfiguration.MAX_SIDE_HEIGHT_PERCENT)
+
+    fun clampPosFloat(value: Float): Float =
+        value.coerceIn(
+            GestureConfiguration.MIN_SIDE_POSITION_PERCENT.toFloat(),
+            GestureConfiguration.MAX_SIDE_POSITION_PERCENT.toFloat(),
+        )
+
+    fun commitNow() {
         dragging = false
-        onCommit(local.roundToInt().toFloat())
+        val lPos = clampPosFloat(leftPos).roundToInt()
+        val rPos = clampPosFloat(if (independentSides) rightPos else leftPos).roundToInt()
+        leftPos = lPos.toFloat()
+        rightPos = rPos.toFloat()
+        onCommit(
+            configuration.copy(
+                edgeWidthDp = localWidth.coerceIn(range).roundToInt().toFloat(),
+                leftSideHeightPercent = clampHeight(leftHeight),
+                leftSidePositionPercent = lPos,
+                rightSideHeightPercent = clampHeight(if (independentSides) rightHeight else leftHeight),
+                rightSidePositionPercent = rPos,
+            ),
+        )
     }
+
+    fun updateSideHeight(edge: ScreenEdge, value: Int) {
+        val clamped = clampHeight(value)
+        if (!independentSides) {
+            leftHeight = clamped
+            rightHeight = clamped
+        } else if (edge == ScreenEdge.LEFT) {
+            leftHeight = clamped
+        } else {
+            rightHeight = clamped
+        }
+    }
+
+    fun updateSidePosition(edge: ScreenEdge, value: Float) {
+        val clamped = clampPosFloat(value)
+        if (!independentSides) {
+            leftPos = clamped
+            rightPos = clamped
+        } else if (edge == ScreenEdge.LEFT) {
+            leftPos = clamped
+        } else {
+            rightPos = clamped
+        }
+    }
+
+    fun currentHeight(): Int = if (independentSides && activeSide == ScreenEdge.LEFT) leftHeight else rightHeight
+    fun currentPosition(): Int = (if (independentSides && activeSide == ScreenEdge.LEFT) leftPos else rightPos).roundToInt()
 
     Dialog(
-        // The number on screen is the value. Leaving always saves it, so the row behind and
-        // this overlay can never show two different numbers.
+        // Leaving always commits what is on screen so the preview and saved values stay in sync.
         onDismissRequest = {
-            commit(local)
+            commitNow()
             onDismiss()
         },
         properties = DialogProperties(
@@ -115,70 +187,108 @@ internal fun TouchAreaAdjuster(
                 .background(SCRIM)
                 .testTag(TestTags.EDGE_AREA_OVERLAY),
         ) {
-            val band = local.dp
-            val sideLength = maxHeight * SIDE_LENGTH_FRACTION
+            val band = localWidth.dp
+            val screenHeight = maxHeight
             val bottomLength = maxWidth * BOTTOM_LENGTH_FRACTION
+            val leftLength = screenHeight * (leftHeight / 100f)
+            val leftSlack = (screenHeight - leftLength).coerceAtLeast(0.dp)
+            val leftTop = leftSlack * ((100f - leftPos) / 100f)
+
+            val effRightHeight = if (independentSides) rightHeight else leftHeight
+            val effRightPos = if (independentSides) rightPos else leftPos
+            val rightLength = screenHeight * (effRightHeight / 100f)
+            val rightSlack = (screenHeight - rightLength).coerceAtLeast(0.dp)
+            val rightTop = rightSlack * ((100f - effRightPos) / 100f)
+
             // A side with no strip has no band.
             val leftLabel = sideName(configuration.slots, ScreenEdge.LEFT)
             val rightLabel = sideName(configuration.slots, ScreenEdge.RIGHT)
-            val description = stringResource(R.string.edge_area_preview_desc, local.roundToInt())
+            val description = stringResource(R.string.edge_area_preview_desc, localWidth.roundToInt())
 
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .semantics {
                         contentDescription = description
-                        progressBarRangeInfo = ProgressBarRangeInfo(local, range)
+                        progressBarRangeInfo = ProgressBarRangeInfo(localWidth, range)
                         setProgress { target ->
-                            commit(target.coerceIn(range))
+                            localWidth = target.coerceIn(range)
+                            commitNow()
                             true
                         }
                     },
             ) {
                 if (leftLabel != null) {
-                    EdgeBand(
+                    SideEdgeBand(
                         edge = ScreenEdge.LEFT,
                         thickness = band,
-                        length = sideLength,
+                        length = leftLength,
+                        split = configuration.slots.leftSplit,
                         dragging = dragging,
-                        onDragStart = { dragging = true },
-                        onDragEnd = { commit(local) },
-                        onDelta = { local = (local + it).coerceIn(range) },
-                        modifier = Modifier.align(Alignment.CenterStart),
+                        onDragStart = {
+                            dragging = true
+                            activeSide = ScreenEdge.LEFT
+                        },
+                        onDragEnd = { commitNow() },
+                        onWidthDelta = { localWidth = (localWidth + it).coerceIn(range) },
+                        onVerticalDeltaDp = { deltaDp ->
+                            val slackDp = (screenHeight * ((100 - leftHeight) / 100f)).value
+                            if (slackDp > 1f) {
+                                updateSidePosition(ScreenEdge.LEFT, leftPos - deltaDp / slackDp * 100f)
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .offset(y = leftTop),
                     )
                     OverlayLabel(
-                        text = leftLabel,
+                        text = "$leftLabel · $leftHeight%",
                         modifier = Modifier
-                            .align(Alignment.CenterStart)
+                            .align(Alignment.TopStart)
+                            .offset(y = (leftTop + leftLength / 2 - 10.dp).coerceIn(0.dp, screenHeight - 24.dp))
                             .padding(start = band + HIT_EXPAND + 10.dp),
                     )
                 }
                 if (rightLabel != null) {
-                    EdgeBand(
+                    SideEdgeBand(
                         edge = ScreenEdge.RIGHT,
                         thickness = band,
-                        length = sideLength,
+                        length = rightLength,
+                        split = configuration.slots.rightSplit,
                         dragging = dragging,
-                        onDragStart = { dragging = true },
-                        onDragEnd = { commit(local) },
-                        onDelta = { local = (local + it).coerceIn(range) },
-                        modifier = Modifier.align(Alignment.CenterEnd),
+                        onDragStart = {
+                            dragging = true
+                            activeSide = ScreenEdge.RIGHT
+                        },
+                        onDragEnd = { commitNow() },
+                        onWidthDelta = { localWidth = (localWidth + it).coerceIn(range) },
+                        onVerticalDeltaDp = { deltaDp ->
+                            val curHeight = if (independentSides) rightHeight else leftHeight
+                            val curPos = if (independentSides) rightPos else leftPos
+                            val slackDp = (screenHeight * ((100 - curHeight) / 100f)).value
+                            if (slackDp > 1f) {
+                                updateSidePosition(ScreenEdge.RIGHT, curPos - deltaDp / slackDp * 100f)
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(y = rightTop),
                     )
                     OverlayLabel(
-                        text = rightLabel,
+                        text = "$rightLabel · $effRightHeight%",
                         modifier = Modifier
-                            .align(Alignment.CenterEnd)
+                            .align(Alignment.TopEnd)
+                            .offset(y = (rightTop + rightLength / 2 - 10.dp).coerceIn(0.dp, screenHeight - 24.dp))
                             .padding(end = band + HIT_EXPAND + 10.dp),
                     )
                 }
-                EdgeBand(
-                    edge = ScreenEdge.BOTTOM,
+                BottomEdgeBand(
                     thickness = band,
                     length = bottomLength,
                     dragging = dragging,
                     onDragStart = { dragging = true },
-                    onDragEnd = { commit(local) },
-                    onDelta = { local = (local + it).coerceIn(range) },
+                    onDragEnd = { commitNow() },
+                    onDelta = { localWidth = (localWidth + it).coerceIn(range) },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
                 OverlayLabel(
@@ -199,50 +309,150 @@ internal fun TouchAreaAdjuster(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(top = 12.dp),
+                    .padding(top = 12.dp, start = 16.dp, end = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.surface,
                     tonalElevation = 3.dp,
                     shadowElevation = 8.dp,
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     ) {
-                        TextButton(onClick = { commit(local - STEP) }) {
-                            Text(
-                                text = "−",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.value_dp, local.roundToInt()),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .widthIn(min = 64.dp)
-                                .testTag(TestTags.EDGE_AREA_VALUE),
-                        )
-                        TextButton(onClick = { commit(local + STEP) }) {
-                            Text(
-                                text = "+",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        TextButton(
-                            onClick = {
-                                commit(local)
-                                onDismiss()
-                            },
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(stringResource(R.string.action_done))
+                            FilterChip(
+                                selected = mode == AdjustMode.WIDTH,
+                                onClick = { mode = AdjustMode.WIDTH },
+                                label = { Text(stringResource(R.string.edge_area_mode_width)) },
+                            )
+                            FilterChip(
+                                selected = mode == AdjustMode.HEIGHT,
+                                onClick = { mode = AdjustMode.HEIGHT },
+                                label = { Text(stringResource(R.string.edge_area_mode_height)) },
+                            )
+                            FilterChip(
+                                selected = mode == AdjustMode.POSITION,
+                                onClick = { mode = AdjustMode.POSITION },
+                                label = { Text(stringResource(R.string.edge_area_mode_position)) },
+                            )
+                        }
+                        if (independentSides && mode != AdjustMode.WIDTH) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                FilterChip(
+                                    selected = activeSide == ScreenEdge.LEFT,
+                                    onClick = { activeSide = ScreenEdge.LEFT },
+                                    label = { Text(stringResource(R.string.label_left_edge_back)) },
+                                )
+                                FilterChip(
+                                    selected = activeSide == ScreenEdge.RIGHT,
+                                    onClick = { activeSide = ScreenEdge.RIGHT },
+                                    label = { Text(stringResource(R.string.label_right_edge_back)) },
+                                )
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    when (mode) {
+                                        AdjustMode.WIDTH -> localWidth = (localWidth - STEP).coerceIn(range)
+                                        AdjustMode.HEIGHT -> updateSideHeight(activeSide, currentHeight() - HEIGHT_STEP)
+                                        AdjustMode.POSITION -> updateSidePosition(activeSide, (currentPosition() - POS_STEP).toFloat())
+                                    }
+                                    commitNow()
+                                },
+                            ) {
+                                Text(
+                                    text = "−",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            val valueLabel = when (mode) {
+                                AdjustMode.WIDTH -> stringResource(R.string.value_dp, localWidth.roundToInt())
+                                AdjustMode.HEIGHT -> stringResource(R.string.value_percent, currentHeight())
+                                AdjustMode.POSITION -> when (val p = currentPosition()) {
+                                    0 -> stringResource(R.string.side_pos_bottom)
+                                    50 -> stringResource(R.string.side_pos_center)
+                                    100 -> stringResource(R.string.side_pos_top)
+                                    else -> stringResource(R.string.value_percent, p)
+                                }
+                            }
+                            Text(
+                                text = valueLabel,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .widthIn(min = 72.dp)
+                                    .testTag(TestTags.EDGE_AREA_VALUE),
+                            )
+                            TextButton(
+                                onClick = {
+                                    when (mode) {
+                                        AdjustMode.WIDTH -> localWidth = (localWidth + STEP).coerceIn(range)
+                                        AdjustMode.HEIGHT -> updateSideHeight(activeSide, currentHeight() + HEIGHT_STEP)
+                                        AdjustMode.POSITION -> updateSidePosition(activeSide, (currentPosition() + POS_STEP).toFloat())
+                                    }
+                                    commitNow()
+                                },
+                            ) {
+                                Text(
+                                    text = "+",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    commitNow()
+                                    onDismiss()
+                                },
+                            ) {
+                                Text(stringResource(R.string.action_done))
+                            }
+                        }
+                        if (mode == AdjustMode.HEIGHT) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                listOf(50, 60, 80, 100).forEach { preset ->
+                                    FilterChip(
+                                        selected = currentHeight() == preset,
+                                        onClick = {
+                                            updateSideHeight(activeSide, preset)
+                                            commitNow()
+                                        },
+                                        label = { Text(stringResource(R.string.value_percent, preset)) },
+                                    )
+                                }
+                            }
+                        } else if (mode == AdjustMode.POSITION) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(
+                                    0 to R.string.side_pos_bottom,
+                                    50 to R.string.side_pos_center,
+                                    100 to R.string.side_pos_top,
+                                ).forEach { (preset, labelRes) ->
+                                    FilterChip(
+                                        selected = currentPosition() == preset,
+                                        onClick = {
+                                            updateSidePosition(activeSide, preset.toFloat())
+                                            commitNow()
+                                        },
+                                        label = { Text(stringResource(labelRes)) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -251,7 +461,7 @@ internal fun TouchAreaAdjuster(
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.78f),
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 10.dp, start = 24.dp, end = 24.dp),
+                    modifier = Modifier.padding(top = 8.dp, start = 16.dp, end = 16.dp),
                 )
             }
         }
@@ -268,27 +478,26 @@ private fun OverlayLabel(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** One real-size strip. Its touch area reaches [HIT_EXPAND] inward, past the strip itself. */
+/** Real-size side strip supporting horizontal drag (width) and vertical drag (position). */
 @Composable
-private fun EdgeBand(
+private fun SideEdgeBand(
     edge: ScreenEdge,
     thickness: Dp,
     length: Dp,
+    split: Boolean,
     dragging: Boolean,
     onDragStart: () -> Unit,
     onDragEnd: () -> Unit,
-    onDelta: (Float) -> Unit,
+    onWidthDelta: (Float) -> Unit,
+    onVerticalDeltaDp: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val horizontal = edge != ScreenEdge.BOTTOM
-    val expand = if (horizontal) HIT_EXPAND else BOTTOM_GRAB
     val shape = RoundedCornerShape(
         topStart = if (edge == ScreenEdge.LEFT) 12.dp else 4.dp,
         bottomStart = if (edge == ScreenEdge.LEFT) 12.dp else 4.dp,
         topEnd = if (edge == ScreenEdge.RIGHT) 12.dp else 4.dp,
         bottomEnd = if (edge == ScreenEdge.RIGHT) 12.dp else 4.dp,
     )
-    // Lights up fast under the finger and lets go slower.
     val held = tween<Float>(if (dragging) PRESS_IN_MS else PRESS_OUT_MS, easing = EaseOutStrong)
     val fillAlpha by animateFloatAsState(if (dragging) 0.38f else 0.22f, held, label = "band fill")
     val strokeAlpha by animateFloatAsState(if (dragging) 1f else 0.7f, held, label = "band stroke")
@@ -297,64 +506,116 @@ private fun EdgeBand(
 
     Box(
         modifier = modifier
-            .size(
-                width = if (horizontal) thickness + expand else length,
-                height = if (horizontal) length else thickness + expand,
-            )
+            .size(width = thickness + HIT_EXPAND, height = length)
             .pointerInput(edge) {
-                if (horizontal) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { onDragStart() },
-                        onDragEnd = onDragEnd,
-                        onDragCancel = onDragEnd,
-                    ) { change, dragAmount ->
-                        change.consume()
-                        val dp = dragAmount / density
-                        onDelta(if (edge == ScreenEdge.LEFT) dp else -dp)
+                var axis: Int = 0 // 0 = undecided, 1 = horizontal (width), 2 = vertical (position)
+                var accumX = 0f
+                var accumY = 0f
+                detectDragGestures(
+                    onDragStart = {
+                        axis = 0
+                        accumX = 0f
+                        accumY = 0f
+                        onDragStart()
+                    },
+                    onDragEnd = onDragEnd,
+                    onDragCancel = onDragEnd,
+                ) { change, dragAmount ->
+                    change.consume()
+                    if (axis == 0) {
+                        accumX += dragAmount.x
+                        accumY += dragAmount.y
+                        if (abs(accumX) + abs(accumY) >= 6f * density) {
+                            axis = if (abs(accumX) >= abs(accumY)) 1 else 2
+                        }
                     }
-                } else {
-                    detectVerticalDragGestures(
-                        onDragStart = { onDragStart() },
-                        onDragEnd = onDragEnd,
-                        onDragCancel = onDragEnd,
-                    ) { change, dragAmount ->
-                        change.consume()
-                        onDelta(-dragAmount / density)
+                    when (axis) {
+                        1 -> {
+                            val dp = dragAmount.x / density
+                            onWidthDelta(if (edge == ScreenEdge.LEFT) dp else -dp)
+                        }
+                        2 -> onVerticalDeltaDp(dragAmount.y / density)
                     }
                 }
             },
-        contentAlignment = when (edge) {
-            ScreenEdge.LEFT -> Alignment.CenterStart
-            ScreenEdge.RIGHT -> Alignment.CenterEnd
-            ScreenEdge.BOTTOM -> Alignment.BottomCenter
-        },
+        contentAlignment = if (edge == ScreenEdge.LEFT) Alignment.CenterStart else Alignment.CenterEnd,
     ) {
         Box(
             modifier = Modifier
-                .size(
-                    width = if (horizontal) thickness else length,
-                    height = if (horizontal) length else thickness,
-                )
+                .size(width = thickness, height = length)
                 .clip(shape)
                 .background(fill, shape)
                 .border(1.5.dp, stroke, shape),
-            contentAlignment = when (edge) {
-                ScreenEdge.LEFT -> Alignment.CenterEnd
-                ScreenEdge.RIGHT -> Alignment.CenterStart
-                ScreenEdge.BOTTOM -> Alignment.TopCenter
-            },
+            contentAlignment = if (edge == ScreenEdge.LEFT) Alignment.CenterEnd else Alignment.CenterStart,
         ) {
+            if (split) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth()
+                        .height(1.5.dp)
+                        .background(BAND_STROKE.copy(alpha = 0.85f)),
+                )
+            }
             Box(
                 modifier = Modifier
                     .padding(
                         end = if (edge == ScreenEdge.LEFT) 4.dp else 0.dp,
                         start = if (edge == ScreenEdge.RIGHT) 4.dp else 0.dp,
-                        top = if (edge == ScreenEdge.BOTTOM) 4.dp else 0.dp,
                     )
-                    .size(
-                        width = if (horizontal) 3.dp else 36.dp,
-                        height = if (horizontal) 36.dp else 3.dp,
-                    )
+                    .size(width = 3.dp, height = 36.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(BAND_STROKE),
+            )
+        }
+    }
+}
+
+/** Real-size bottom strip supporting vertical drag for width. */
+@Composable
+private fun BottomEdgeBand(
+    thickness: Dp,
+    length: Dp,
+    dragging: Boolean,
+    onDragStart: () -> Unit,
+    onDragEnd: () -> Unit,
+    onDelta: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(4.dp)
+    val held = tween<Float>(if (dragging) PRESS_IN_MS else PRESS_OUT_MS, easing = EaseOutStrong)
+    val fillAlpha by animateFloatAsState(if (dragging) 0.38f else 0.22f, held, label = "band fill")
+    val strokeAlpha by animateFloatAsState(if (dragging) 1f else 0.7f, held, label = "band stroke")
+    val fill = BAND_FILL.copy(alpha = fillAlpha)
+    val stroke = BAND_STROKE.copy(alpha = strokeAlpha)
+
+    Box(
+        modifier = modifier
+            .size(width = length, height = thickness + BOTTOM_GRAB)
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragStart = { onDragStart() },
+                    onDragEnd = onDragEnd,
+                    onDragCancel = onDragEnd,
+                ) { change, dragAmount ->
+                    change.consume()
+                    onDelta(-dragAmount / density)
+                }
+            },
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = length, height = thickness)
+                .clip(shape)
+                .background(fill, shape)
+                .border(1.5.dp, stroke, shape),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .size(width = 36.dp, height = 3.dp)
                     .clip(RoundedCornerShape(50))
                     .background(BAND_STROKE),
             )
@@ -372,11 +633,14 @@ private val HIT_EXPAND = 32.dp
 /** The system Home swipe owns the last ~30 dp, so the bottom strip must be grabbed higher up. */
 private val BOTTOM_GRAB = 96.dp
 
-/** One press of - or +. */
+/** One press of - or + in Width mode (dp). */
 private const val STEP = 4f
 
-/** Side strips span 80% of the screen height, centered, as the service installs them. */
-private const val SIDE_LENGTH_FRACTION = 0.8f
+/** One press of - or + in Height mode (%). */
+private const val HEIGHT_STEP = 5
+
+/** One press of - or + in Position mode (%). */
+private const val POS_STEP = 10
 
 /** The bottom strip spans 90% of the screen width, centered. */
 private const val BOTTOM_LENGTH_FRACTION = 0.9f

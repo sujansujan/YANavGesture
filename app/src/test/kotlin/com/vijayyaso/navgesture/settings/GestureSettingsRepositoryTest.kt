@@ -46,4 +46,24 @@ class GestureSettingsRepositoryTest {
         assertEquals(40f, stored.edgeWidthDp)
         assertFalse(stored.hapticFeedbackEnabled)
     }
+
+    @Test
+    fun `side trigger height and vertical position persist independently for left and right`() = runBlocking {
+        val repository = GestureSettingsRepository(FilesContext(folder.root), MemoryDataStore())
+
+        repository.update {
+            it.copy(
+                leftSideHeightPercent = 60,
+                leftSidePositionPercent = 0,
+                rightSideHeightPercent = 50,
+                rightSidePositionPercent = 25,
+            )
+        }
+
+        val stored = repository.read()
+        assertEquals(60, stored.leftSideHeightPercent)
+        assertEquals(0, stored.leftSidePositionPercent)
+        assertEquals(50, stored.rightSideHeightPercent)
+        assertEquals(25, stored.rightSidePositionPercent)
+    }
 }

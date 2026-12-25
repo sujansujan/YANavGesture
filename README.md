@@ -15,7 +15,7 @@
 
 > **Modification & License Notice (GPL-3.0-or-later §5):**
 > **YANavGesture** (`com.sujansujan.yanavgesture`) is a modified version of **NavGesture** (Copyright © 2026 Vijayyaso, v1.4.0 / commit `a2db93d`, GPL-3.0-or-later), which is itself a modified version of **HyperGesture** (Copyright © 2026 Henrique Almeida, GPL-3.0-or-later).
-> Modified by **Sujan** (`2026-11-29 – 2026-12-22`). Licensed as a whole under **GNU General Public License v3.0 or later** ([LICENSE](LICENSE)).
+> Modified by **Sujan** (`2026-11-29 – 2026-12-25`). Licensed as a whole under **GNU General Public License v3.0 or later** ([LICENSE](LICENSE)).
 
 ---
 
@@ -31,6 +31,7 @@ Some phones (especially Xiaomi / HyperOS devices) disable full-screen swipe gest
 
 ### Customizable Edge & Corner Swipes
 Set up the **Left edge**, **Right edge**, and **Bottom edge** independently — or split the left and right edges into **Top half** and **Bottom half** for twice as many shortcuts:
+- **Choose the exact part of the screen edge that responds:** Pick any side trigger height from **20% to 100%** (with quick presets like **50%** and **60%**), anchor it to the **Bottom**, **Center**, **Top**, or anywhere in between, customize the **left and right sides separately**, and preview or drag the live touch area right on your screen
 - **Short swipe in**, **long swipe in**, and **swipe in & hold**
 - **Swipe up** / **swipe up & hold** along the side edges (straight up or diagonally)
 - **Swipe down** / **swipe down & hold** along the side edges
@@ -107,7 +108,7 @@ Assign any gesture to:
 - **Copyright © 2026 Henrique Almeida** and the HyperGesture contributors — original **HyperGesture** gesture service (`GPL-3.0-or-later`).
 - **Copyright © 2026 Vijayyaso** and the NavGesture contributors — **NavGesture** (`GPL-3.0-or-later`, modified from HyperGesture commit `0ee6831` on 2026-10-23): Recents detection, fluid metaball drop, edge app list, configurable swipe slots, app shortcuts, bank pause, and practice demo.
 - **Copyright © 2026 Victor Eduardo** — Circle to Search, Control Center tile, edge-to-edge UI, and wrapping labels (`GPL-3.0-or-later`).
-- **Modified © 2026 Sujan** — **YANavGesture** (`com.sujansujan.yanavgesture`, modified from NavGesture v1.4.0 / commit `a2db93d` on **2026-11-29 – 2026-12-22**): vertical edge swipe & hold gestures, Tasker integration, Search/Assist action, custom activity picker, per-action bubble icons & appearance tweaks, haptic strength presets, keyboard-aware strips, Shizuku one-tap grants, JSON backup/restore, custom app branding/icon, and major runtime/battery/UI performance optimizations.
+- **Modified © 2026 Sujan** — **YANavGesture** (`com.sujansujan.yanavgesture`, modified from NavGesture v1.4.0 / commit `a2db93d` on **2026-11-29 – 2026-12-25**): customizable side trigger height & position (with independent left/right sizing and live drag preview), vertical edge swipe & hold gestures, Tasker integration, Search/Assist action, custom activity picker, per-action bubble icons & appearance tweaks, haptic strength presets, keyboard-aware strips, Shizuku one-tap grants, JSON backup/restore, custom app branding/icon, and major runtime/battery/UI performance optimizations.
 
 ### Third-Party Components & Inspiration
 - **Ramotion Fluid Slider** & **Fluid Navigation Gestures** (MIT License): fluid drop metaball geometry and spring motion feel.

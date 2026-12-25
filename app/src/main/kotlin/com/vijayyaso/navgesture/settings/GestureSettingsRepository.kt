@@ -72,6 +72,22 @@ class GestureSettingsRepository(
         store.edit { preferences ->
             val updated = transform(toConfiguration(preferences, withOverrides = false))
             preferences[EDGE_WIDTH_DP] = updated.edgeWidthDp
+            preferences[LEFT_SIDE_HEIGHT_PERCENT] = updated.leftSideHeightPercent.coerceIn(
+                GestureConfiguration.MIN_SIDE_HEIGHT_PERCENT,
+                GestureConfiguration.MAX_SIDE_HEIGHT_PERCENT,
+            )
+            preferences[LEFT_SIDE_POSITION_PERCENT] = updated.leftSidePositionPercent.coerceIn(
+                GestureConfiguration.MIN_SIDE_POSITION_PERCENT,
+                GestureConfiguration.MAX_SIDE_POSITION_PERCENT,
+            )
+            preferences[RIGHT_SIDE_HEIGHT_PERCENT] = updated.rightSideHeightPercent.coerceIn(
+                GestureConfiguration.MIN_SIDE_HEIGHT_PERCENT,
+                GestureConfiguration.MAX_SIDE_HEIGHT_PERCENT,
+            )
+            preferences[RIGHT_SIDE_POSITION_PERCENT] = updated.rightSidePositionPercent.coerceIn(
+                GestureConfiguration.MIN_SIDE_POSITION_PERCENT,
+                GestureConfiguration.MAX_SIDE_POSITION_PERCENT,
+            )
             preferences[SIDE_MIN_DISTANCE_DP] = updated.sideMinimumSwipeDistanceDp
             preferences[BOTTOM_MIN_DISTANCE_DP] = updated.bottomMinimumSwipeDistanceDp
             preferences[MAX_ARM_DURATION_MS] = updated.maximumArmDurationMs
@@ -113,6 +129,14 @@ class GestureSettingsRepository(
         val override: (String) -> String? = { name -> if (withOverrides) debugOverride(context, name) else null }
         return GestureConfiguration(
             edgeWidthDp = preferences[EDGE_WIDTH_DP] ?: defaults.edgeWidthDp,
+            leftSideHeightPercent = (preferences[LEFT_SIDE_HEIGHT_PERCENT] ?: defaults.leftSideHeightPercent)
+                .coerceIn(GestureConfiguration.MIN_SIDE_HEIGHT_PERCENT, GestureConfiguration.MAX_SIDE_HEIGHT_PERCENT),
+            leftSidePositionPercent = (preferences[LEFT_SIDE_POSITION_PERCENT] ?: defaults.leftSidePositionPercent)
+                .coerceIn(GestureConfiguration.MIN_SIDE_POSITION_PERCENT, GestureConfiguration.MAX_SIDE_POSITION_PERCENT),
+            rightSideHeightPercent = (preferences[RIGHT_SIDE_HEIGHT_PERCENT] ?: defaults.rightSideHeightPercent)
+                .coerceIn(GestureConfiguration.MIN_SIDE_HEIGHT_PERCENT, GestureConfiguration.MAX_SIDE_HEIGHT_PERCENT),
+            rightSidePositionPercent = (preferences[RIGHT_SIDE_POSITION_PERCENT] ?: defaults.rightSidePositionPercent)
+                .coerceIn(GestureConfiguration.MIN_SIDE_POSITION_PERCENT, GestureConfiguration.MAX_SIDE_POSITION_PERCENT),
             sideMinimumSwipeDistanceDp =
                 preferences[SIDE_MIN_DISTANCE_DP] ?: defaults.sideMinimumSwipeDistanceDp,
             bottomMinimumSwipeDistanceDp =
@@ -192,6 +216,10 @@ class GestureSettingsRepository(
         const val CURRENT_SLOTS_VERSION = 1
 
         val EDGE_WIDTH_DP = floatPreferencesKey("edge_width_dp")
+        val LEFT_SIDE_HEIGHT_PERCENT = intPreferencesKey("left_side_height_percent")
+        val LEFT_SIDE_POSITION_PERCENT = intPreferencesKey("left_side_position_percent")
+        val RIGHT_SIDE_HEIGHT_PERCENT = intPreferencesKey("right_side_height_percent")
+        val RIGHT_SIDE_POSITION_PERCENT = intPreferencesKey("right_side_position_percent")
         val SIDE_MIN_DISTANCE_DP = floatPreferencesKey("side_minimum_swipe_distance_dp")
         val BOTTOM_MIN_DISTANCE_DP = floatPreferencesKey("bottom_minimum_swipe_distance_dp")
         val MAX_ARM_DURATION_MS = longPreferencesKey("maximum_arm_duration_ms")

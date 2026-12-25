@@ -86,6 +86,12 @@ import kotlin.math.roundToLong
 internal fun GestureSettingsScreen(model: AppModel, onOpen: (Screen) -> Unit) {
     val configuration = model.configuration
     var adjustOpen by rememberSaveable { mutableStateOf(false) }
+    var independentSides by rememberSaveable { mutableStateOf(configuration.hasIndependentSideZones) }
+    var selectedSide by rememberSaveable { mutableStateOf(com.vijayyaso.navgesture.gesture.ScreenEdge.RIGHT) }
+    if (configuration.hasIndependentSideZones && !independentSides) {
+        independentSides = true
+    }
+
     SettingsGroup(title = stringResource(R.string.section_edges)) {
         // One child, so no line cuts through the touch-area block.
         Column(modifier = Modifier.padding(vertical = 12.dp)) {
@@ -129,6 +135,54 @@ internal fun GestureSettingsScreen(model: AppModel, onOpen: (Screen) -> Unit) {
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp),
             )
         }
+        SideTriggerZoneControls(
+            configuration = configuration,
+            independentSides = independentSides,
+            selectedSide = selectedSide,
+            onSelectSide = { selectedSide = it },
+            onUpdate = { height, position ->
+                model.update { current ->
+                    if (!independentSides) {
+                        current.copy(
+                            leftSideHeightPercent = height,
+                            leftSidePositionPercent = position,
+                            rightSideHeightPercent = height,
+                            rightSidePositionPercent = position,
+                        )
+                    } else if (selectedSide == com.vijayyaso.navgesture.gesture.ScreenEdge.LEFT) {
+                        current.copy(
+                            leftSideHeightPercent = height,
+                            leftSidePositionPercent = position,
+                        )
+                    } else {
+                        current.copy(
+                            rightSideHeightPercent = height,
+                            rightSidePositionPercent = position,
+                        )
+                    }
+                }
+            },
+        )
+        ToggleRow(
+            label = stringResource(R.string.label_independent_sides),
+            checked = independentSides,
+            supporting = stringResource(R.string.label_independent_sides_body),
+            tag = TestTags.SWITCH_INDEPENDENT_SIDES,
+        ) { separate ->
+            independentSides = separate
+            if (!separate) {
+                val h = configuration.sideHeightPercent(selectedSide)
+                val p = configuration.sidePositionPercent(selectedSide)
+                model.update {
+                    it.copy(
+                        leftSideHeightPercent = h,
+                        leftSidePositionPercent = p,
+                        rightSideHeightPercent = h,
+                        rightSidePositionPercent = p,
+                    )
+                }
+            }
+        }
         ToggleRow(
             label = stringResource(R.string.label_landscape_confirm),
             checked = configuration.landscapeConfirmEnabled,
@@ -145,7 +199,18 @@ internal fun GestureSettingsScreen(model: AppModel, onOpen: (Screen) -> Unit) {
         TouchAreaAdjuster(
             configuration = configuration,
             range = EDGE_WIDTH_RANGE,
-            onCommit = { updated -> model.update { it.copy(edgeWidthDp = updated) } },
+            independentSides = independentSides,
+            onCommit = { updated ->
+                model.update {
+                    it.copy(
+                        edgeWidthDp = updated.edgeWidthDp,
+                        leftSideHeightPercent = updated.leftSideHeightPercent,
+                        leftSidePositionPercent = updated.leftSidePositionPercent,
+                        rightSideHeightPercent = updated.rightSideHeightPercent,
+                        rightSidePositionPercent = updated.rightSidePositionPercent,
+                    )
+                }
+            },
             onDismiss = { adjustOpen = false },
         )
     }
@@ -617,3 +682,111 @@ private fun GestureBarSection(configuration: GestureConfiguration, bar: BarState
 internal fun CopyGrantButton(tag: String = TestTags.GESTURE_BAR_COPY) {
     CopyButton(GestureBarHider.GRANT_COMMAND, stringResource(R.string.action_copy_command), tag = tag)
 }
+
+@Composable
+private fun SideTriggerZoneControls(
+    configuration: GestureConfiguration,
+    independentSides: Boolean,
+    selectedSide: com.vijayyaso.navgesture.gesture.ScreenEdge,
+    onSelectSide: (com.vijayyaso.navgesture.gesture.ScreenEdge) -> Unit,
+    onUpdate: (heightPercent: Int, positionPercent: Int) -> Unit,
+) {
+    val activeEdge = if (independentSides) selectedSide else com.vijayyaso.navgesture.gesture.ScreenEdge.LEFT
+    val height = configuration.sideHeightPercent(activeEdge)
+    val position = configuration.sidePositionPercent(activeEdge)
+
+    Column(modifier = Modifier.padding(bottom = 12.dp)) {
+        AnimatedVisibility(visible = independentSides, enter = BlockEnter, exit = BlockExit) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+            ) {
+                listOf(
+                    com.vijayyaso.navgesture.gesture.ScreenEdge.LEFT to R.string.label_left_edge_back,
+                    com.vijayyaso.navgesture.gesture.ScreenEdge.RIGHT to R.string.label_right_edge_back,
+                ).forEach { (edge, labelRes) ->
+                    FilterChip(
+                        selected = selectedSide == edge,
+                        onClick = { onSelectSide(edge) },
+                        label = { Text(stringResource(labelRes)) },
+                    )
+                }
+            }
+        }
+        ThresholdSlider(
+            label = stringResource(R.string.label_side_height),
+            value = height.toFloat(),
+            range = SIDE_HEIGHT_RANGE,
+            formatter = { stringResource(R.string.value_percent, it) },
+            supporting = stringResource(R.string.label_side_height_body),
+            tag = TestTags.SLIDER_SIDE_HEIGHT,
+        ) { updated -> onUpdate(updated.roundToInt(), position) }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(horizontal = 16.dp),
+        ) {
+            SIDE_HEIGHT_PRESETS.forEach { preset ->
+                FilterChip(
+                    selected = height == preset,
+                    onClick = { onUpdate(preset, position) },
+                    label = { Text(stringResource(R.string.value_percent, preset)) },
+                )
+            }
+        }
+        AnimatedVisibility(
+            visible = height < GestureConfiguration.MAX_SIDE_HEIGHT_PERCENT,
+            enter = BlockEnter,
+            exit = BlockExit,
+        ) {
+            Column {
+                val positionSummary = when (position) {
+                    0 -> stringResource(R.string.side_pos_summary_bottom, height)
+                    50 -> stringResource(R.string.side_pos_summary_center, height)
+                    100 -> stringResource(R.string.side_pos_summary_top, height)
+                    else -> stringResource(R.string.side_pos_summary_custom, height, position)
+                }
+                ThresholdSlider(
+                    label = stringResource(R.string.label_side_position),
+                    value = position.toFloat(),
+                    range = SIDE_POSITION_RANGE,
+                    formatter = { pct ->
+                        when (pct) {
+                            0 -> stringResource(R.string.side_pos_bottom)
+                            50 -> stringResource(R.string.side_pos_center)
+                            100 -> stringResource(R.string.side_pos_top)
+                            else -> stringResource(R.string.value_percent, pct)
+                        }
+                    },
+                    supporting = positionSummary,
+                    tag = TestTags.SLIDER_SIDE_POSITION,
+                ) { updated -> onUpdate(height, updated.roundToInt()) }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                ) {
+                    listOf(
+                        0 to R.string.side_pos_bottom,
+                        50 to R.string.side_pos_center,
+                        100 to R.string.side_pos_top,
+                    ).forEach { (preset, labelRes) ->
+                        FilterChip(
+                            selected = position == preset,
+                            onClick = { onUpdate(height, preset) },
+                            label = { Text(stringResource(labelRes)) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val SIDE_HEIGHT_RANGE =
+    GestureConfiguration.MIN_SIDE_HEIGHT_PERCENT.toFloat()..GestureConfiguration.MAX_SIDE_HEIGHT_PERCENT.toFloat()
+private val SIDE_POSITION_RANGE =
+    GestureConfiguration.MIN_SIDE_POSITION_PERCENT.toFloat()..GestureConfiguration.MAX_SIDE_POSITION_PERCENT.toFloat()
+private val SIDE_HEIGHT_PRESETS = listOf(40, 50, 60, 80, 100)
+

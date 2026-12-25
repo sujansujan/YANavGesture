@@ -365,6 +365,14 @@ data class TouchSample(val xPx: Float, val yPx: Float, val timestampMs: Long)
 
 data class GestureConfiguration(
     val edgeWidthDp: Float = 20f,
+    /** Portion of the screen height covered by the left edge touch strip, 20..100%. */
+    val leftSideHeightPercent: Int = DEFAULT_SIDE_HEIGHT_PERCENT,
+    /** Vertical placement of the left edge touch strip: 0 = bottom, 50 = center, 100 = top. */
+    val leftSidePositionPercent: Int = DEFAULT_SIDE_POSITION_PERCENT,
+    /** Portion of the screen height covered by the right edge touch strip, 20..100%. */
+    val rightSideHeightPercent: Int = DEFAULT_SIDE_HEIGHT_PERCENT,
+    /** Vertical placement of the right edge touch strip: 0 = bottom, 50 = center, 100 = top. */
+    val rightSidePositionPercent: Int = DEFAULT_SIDE_POSITION_PERCENT,
     val sideMinimumSwipeDistanceDp: Float = 24f,
     /**
      * Lower than the sides on purpose: a swipe starting on the navigation bar only reaches
@@ -433,6 +441,25 @@ data class GestureConfiguration(
     /** Read from the device at runtime and never persisted. */
     val platform: PlatformDefaults = PlatformDefaults(),
 ) {
+    /** Height percentage (20..100) for [edge]'s touch strip. */
+    fun sideHeightPercent(edge: ScreenEdge): Int = when (edge) {
+        ScreenEdge.LEFT -> leftSideHeightPercent
+        ScreenEdge.RIGHT -> rightSideHeightPercent
+        ScreenEdge.BOTTOM -> DEFAULT_SIDE_HEIGHT_PERCENT
+    }.coerceIn(MIN_SIDE_HEIGHT_PERCENT, MAX_SIDE_HEIGHT_PERCENT)
+
+    /** Vertical placement (0 = bottom, 50 = center, 100 = top) for [edge]'s touch strip. */
+    fun sidePositionPercent(edge: ScreenEdge): Int = when (edge) {
+        ScreenEdge.LEFT -> leftSidePositionPercent
+        ScreenEdge.RIGHT -> rightSidePositionPercent
+        ScreenEdge.BOTTOM -> DEFAULT_SIDE_POSITION_PERCENT
+    }.coerceIn(MIN_SIDE_POSITION_PERCENT, MAX_SIDE_POSITION_PERCENT)
+
+    /** True when left and right side edges use different heights or vertical positions. */
+    val hasIndependentSideZones: Boolean
+        get() = leftSideHeightPercent != rightSideHeightPercent ||
+            leftSidePositionPercent != rightSidePositionPercent
+
     fun shortcutFor(corner: BottomCorner): SwipeAction = when (corner) {
         BottomCorner.LEFT -> leftCornerShortcut
         BottomCorner.RIGHT -> rightCornerShortcut
@@ -477,6 +504,10 @@ data class GestureConfiguration(
      */
     fun withGestureSettingsOf(source: GestureConfiguration): GestureConfiguration = copy(
         edgeWidthDp = source.edgeWidthDp,
+        leftSideHeightPercent = source.leftSideHeightPercent,
+        leftSidePositionPercent = source.leftSidePositionPercent,
+        rightSideHeightPercent = source.rightSideHeightPercent,
+        rightSidePositionPercent = source.rightSidePositionPercent,
         slots = source.slots,
         longSwipeDp = source.longSwipeDp,
         waitMs = source.waitMs,
@@ -496,6 +527,14 @@ data class GestureConfiguration(
     companion object {
         /** How far past the trigger the long line sits when the trigger reaches [longSwipeDp]. */
         const val LONG_LINE_MARGIN_DP = 24f
+
+        const val MIN_SIDE_HEIGHT_PERCENT = 20
+        const val MAX_SIDE_HEIGHT_PERCENT = 100
+        const val DEFAULT_SIDE_HEIGHT_PERCENT = 80
+
+        const val MIN_SIDE_POSITION_PERCENT = 0
+        const val MAX_SIDE_POSITION_PERCENT = 100
+        const val DEFAULT_SIDE_POSITION_PERCENT = 50
     }
 }
 

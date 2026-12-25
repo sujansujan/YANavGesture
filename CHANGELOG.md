@@ -2,6 +2,18 @@
 
 All notable changes to **YANavGesture** are documented here in plain English.
 
+## v1.2.0 (2026-12-25) — Choose Exactly Where Side Gestures Work
+
+You can now limit side gestures to just the portion of the screen you want (like the **bottom 60%** or **bottom 50%**), leaving the rest of the screen edges free for scrolling, menus, and buttons inside your apps.
+
+### What's New
+- **Adjustable side trigger height (20% – 100%):** Pick how tall the active gesture zone is along your screen's left and right edges using a smooth slider or one-tap presets (**40%**, **50%**, **60%**, **80%**, **100%**).
+- **Place it anywhere along the edge:** Anchor the side touch area to the **Bottom**, **Center**, or **Top** in one tap — or slide it smoothly anywhere in between. For example, pick **60%** + **Bottom** so gestures only trigger on the lower 60% of the screen.
+- **Separate left & right edge sizing:** Turn on **Customize left & right separately** to give each side of your phone its own height and position (handy for one-handed use).
+- **Live on-screen preview & drag editor:** Tap **Adjust on screen** under **Gesture settings → Touch area** to see the exact gesture zones highlighted on your real screen. Drag sideways to change width, drag up or down to slide the strip's position, or switch between **Width**, **Height**, and **Position** in the floating toolbar.
+- **Smart split-edge & keyboard handling:** If you split a side edge into Top half and Bottom half, the split automatically divides your chosen touch zone in half (and still moves cleanly out of your keyboard's way while typing).
+- **Included in Backup & Restore:** Your custom side heights and positions are saved and restored automatically in your JSON backups and reset cleanly with **Reset to defaults**.
+
 ## v1.1.0 (2026-12-22) — Major Speed, Smoothness & Battery Upgrade
 
 This update eliminates heavy behind-the-scenes work across gestures, app switching, banking-app pause, and settings screens — making the app feel snappier while using far less battery and memory.

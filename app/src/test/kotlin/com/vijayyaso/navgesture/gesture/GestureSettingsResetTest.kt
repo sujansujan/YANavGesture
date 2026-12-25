@@ -27,6 +27,10 @@ class GestureSettingsResetTest {
 
     private val customised = GestureConfiguration(
         edgeWidthDp = 40f,
+        leftSideHeightPercent = 60,
+        leftSidePositionPercent = 0,
+        rightSideHeightPercent = 50,
+        rightSidePositionPercent = 25,
         sideMinimumSwipeDistanceDp = 50f,
         bottomMinimumSwipeDistanceDp = 30f,
         maximumArmDurationMs = 2000L,

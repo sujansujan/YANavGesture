@@ -21,6 +21,7 @@ package com.vijayyaso.navgesture.service
 import android.content.Context
 import android.view.WindowInsets
 import android.view.WindowManager
+import com.vijayyaso.navgesture.gesture.GestureConfiguration
 
 /**
  * Read from `currentWindowMetrics`, never `resources.displayMetrics`: the latter can
@@ -57,19 +58,37 @@ internal data class ScreenGeometry(
 
 /**
  * Strips stop short of each edge's full length so the status bar, app bar controls and
- * the bottom corners stay natively touchable.
+ * the bottom corners stay natively touchable. Side strips can also be sized and anchored
+ * anywhere along the edge (e.g. 60% from bottom, 50% centered, etc.).
  */
 internal data class OverlayLayout(
-    val sideLengthPercent: Int = 80,
+    val sideLengthPercent: Int = GestureConfiguration.DEFAULT_SIDE_HEIGHT_PERCENT,
     val bottomLengthPercent: Int = 90,
 ) {
     /**
-     * Vertical `(topPx, heightPx)` for a side strip. When [imeBottomPx] is positive (soft keyboard
-     * visible), the strip stops above the keyboard so edge typing never misfires a gesture.
+     * Vertical `(topPx, heightPx)` for a side strip. [positionPercent] runs from `0` (flush with
+     * the bottom edge) through `50` (vertically centered) to `100` (flush with the top edge).
+     * When [imeBottomPx] is positive (soft keyboard visible), the strip stops above the keyboard
+     * so edge typing never misfires a gesture.
      */
-    fun sideVerticalSpan(screenHeightPx: Int, imeBottomPx: Int, minHeightPx: Int = 0): Pair<Int, Int> {
-        val fullHeight = (screenHeightPx * sideLengthPercent / 100).coerceAtLeast(1)
-        val defaultTop = ((screenHeightPx - fullHeight) / 2).coerceAtLeast(0)
+    fun sideVerticalSpan(
+        screenHeightPx: Int,
+        imeBottomPx: Int,
+        minHeightPx: Int = 0,
+        lengthPercent: Int = sideLengthPercent,
+        positionPercent: Int = GestureConfiguration.DEFAULT_SIDE_POSITION_PERCENT,
+    ): Pair<Int, Int> {
+        val clampedLength = lengthPercent.coerceIn(
+            GestureConfiguration.MIN_SIDE_HEIGHT_PERCENT,
+            GestureConfiguration.MAX_SIDE_HEIGHT_PERCENT,
+        )
+        val clampedPosition = positionPercent.coerceIn(
+            GestureConfiguration.MIN_SIDE_POSITION_PERCENT,
+            GestureConfiguration.MAX_SIDE_POSITION_PERCENT,
+        )
+        val fullHeight = (screenHeightPx * clampedLength / 100).coerceAtLeast(1)
+        val slack = (screenHeightPx - fullHeight).coerceAtLeast(0)
+        val defaultTop = (slack * (100 - clampedPosition) / 100).coerceIn(0, slack)
         if (imeBottomPx <= 0) return defaultTop to fullHeight
         val imeTop = (screenHeightPx - imeBottomPx).coerceAtLeast(0)
         val defaultBottom = defaultTop + fullHeight

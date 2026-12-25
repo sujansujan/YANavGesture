@@ -53,6 +53,10 @@ class SettingsBackupTest {
         val original = SettingsSnapshot(
             configuration = GestureConfiguration(
                 edgeWidthDp = 28f,
+                leftSideHeightPercent = 60,
+                leftSidePositionPercent = 0,
+                rightSideHeightPercent = 50,
+                rightSidePositionPercent = 20,
                 sideMinimumSwipeDistanceDp = 32f,
                 bottomMinimumSwipeDistanceDp = 14f,
                 maximumArmDurationMs = 1500L,
@@ -96,6 +100,10 @@ class SettingsBackupTest {
               "formatVersion": 1,
               "configuration": {
                 "edgeWidthDp": 999,
+                "leftSideHeightPercent": 5,
+                "leftSidePositionPercent": -10,
+                "rightSideHeightPercent": 150,
+                "rightSidePositionPercent": 200,
                 "bubbleOpacity": 0.05,
                 "waitMs": 10
               }
@@ -104,6 +112,10 @@ class SettingsBackupTest {
 
         val restored = SettingsBackup.decode(json).getOrThrow()
         assertEquals(64f, restored.configuration.edgeWidthDp, 0f)
+        assertEquals(20, restored.configuration.leftSideHeightPercent)
+        assertEquals(0, restored.configuration.leftSidePositionPercent)
+        assertEquals(100, restored.configuration.rightSideHeightPercent)
+        assertEquals(100, restored.configuration.rightSidePositionPercent)
         assertEquals(0.3f, restored.configuration.bubbleOpacity, 0f)
         assertEquals(200L, restored.configuration.waitMs)
     }

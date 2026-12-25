@@ -68,6 +68,8 @@ class GestureTracker(
     private val screenHeightPx: Float = REFERENCE_HEIGHT_PX,
     /** Full display width, which places the corners; null turns corner shortcuts off. */
     private val screenWidthPx: Float? = null,
+    /** Vertical midpoint of this side strip in display coordinates, for split-edge halves. */
+    private val sideMidYPx: Float? = null,
 ) {
 
     // What an armed gesture became, as one field.
@@ -218,8 +220,8 @@ class GestureTracker(
         tailY = pivotY(sample)
         tailAtMs = sample.timestampMs
         corner = cornerAt(sample)
-        // Side strips are centred on the screen, so its middle splits a side into halves.
-        zone = configuration.slots.zoneAt(edge, sample.yPx, screenHeightPx / 2f)
+        // Split-edge halves divide the active side strip itself (falling back to screen midpoint).
+        zone = configuration.slots.zoneAt(edge, sample.yPx, sideMidYPx ?: (screenHeightPx / 2f))
         sideDirection = SideDirection.INWARD
         band = SwipeKind.SHORT
         stopWaiting()
